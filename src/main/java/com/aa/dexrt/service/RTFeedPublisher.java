@@ -53,6 +53,7 @@ public class RTFeedPublisher {
                             dexPriceCallerService.call(subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(),
                                     subscriptionItem.isAsk());
                     if ("0".equals(dexPriceResponse.getError())) {
+                        // todo @kate need add check if price has changed. Need to add cacheMap
                         onNewFeedUpdate(subscriptionItem, dexPriceResponse);
                     } else {
                         // todo kafka log
