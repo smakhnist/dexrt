@@ -1,20 +1,29 @@
 package com.aa.dexrt.service;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.ClientRequestVO;
 import com.aa.dexrt.api.ConnectionResponseVO;
-import com.aa.dexrt.api.OfferRT;
 import com.aa.dexrt.api.OperationRequestType;
 import com.aa.dexrt.api.RTErrorResponseVO;
-import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.domain.Dex;
+import com.aa.dexrt.domain.Instrument;
+import com.aa.dexrt.domain.SubscriptionItem;
 import com.aa.dexrt.repository.InstrumentRepository;
+import com.aa.dexrt.util.InstrumentUtil;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -24,60 +33,81 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class RTServerWebSocketHandler extends TextWebSocketHandler {
-    private DexPriceCallerService dexPriceCallerService;
-    private InstrumentRepository instrumentRepository;
+    private final RTFeedPublisher publisher;
+    private final InstrumentRepository instrumentRepository;
 
-    @Getter
-    class Key{
-        private final boolean isAsk;
-        private final int amount;
-    }
-
-    private static class Publishers {
-        private final RTFeedPublisher<DexPriceResponse, OfferRT> bidPublisher;
-        private final RTFeedPublisher<DexPriceResponse, OfferRT> askPublisher;
-        private final List<RTFeedPublisher<?, ?>> allList;
-
-        public Publishers() {
-            RTFeedPublisher.IFeedToVOTransformer<DexPriceResponse, OfferRT> transformer = dexPriceResponse -> new OfferRT(dexPriceResponse.getPrice());
-            bidPublisher = new RTFeedPublisher<>(transformer);
-            askPublisher = new RTFeedPublisher<>(transformer);
-            allList = List.of(askPublisher, bidPublisher);
-        }
-
-        public List<RTFeedPublisher<?, ?>> list(){
-            return allList;
-        }
-    }
+    private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private final Publishers publishers = new Publishers();
+
+
+    @Override
+    public void handleTextMessage(WebSocketSession session, TextMessage message) {
+        ClientRequestVO requestVO = getRequest(session, message);
+        if (requestVO == null) {
+            return;
+        }
+
+        OperationRequestType operationRequestType;
+        try {
+            operationRequestType = OperationRequestType.fromString(requestVO.getOperation());
+        } catch (Exception e) {
+            responseWithError(session, e.getMessage());
+            return;
+        }
+
+        try {
+            if (!operationRequestType.isSystem()) {
+                handleSubscribeOperation(session, requestVO, operationRequestType);
+            } else {
+                systemRequestsHandler.execute(new SystemTask(requestVO, operationRequestType, session));
+            }
+        } catch (Exception e) {
+            log.warn("Unable process client's request: {}\n\terror: {}", message.getPayload(), e.getMessage());
+            responseWithError(session, e.getMessage());
+        }
+    }
 
     private void handleSubscribeOperation(WebSocketSession session, ClientRequestVO requestVO, OperationRequestType operationRequestType) {
-        Set<String> symbols = new HashSet<>(requestVO.getSymbols());
-        for (String symbol : symbols) {
-            switch (operationRequestType) {
-                case SUBSCRIBE_ASKS:
-                    publishers.askPublisher.addSession(symbol, session);
-                    break;
-                case SUBSCRIBE_BIDS:
-                    publishers.bidPublisher.addSession(symbol, session);
-                    break;
-                default:
-                    log.error(String.format("Undefined '%s' operation", operationRequestType));
+        Set<String> pairs = new HashSet<>(requestVO.getSymbols());
+        Dex dex = Dex.fromString(requestVO.getDex());
+        List<Instrument> instruments = instrumentRepository.findAllByPairInAndDexIs(pairs, dex);
+        if (instruments.size() != pairs.size()) {
+            throw new IllegalStateException(String.format("Following pairs are missing in DexRT database %s for %s", getMissingPairs(instruments, pairs), dex));
+        }
+        Map<String, Instrument> pairToInstrument = instruments.stream().collect(Collectors.toMap(Instrument::getPair, i -> i, (a, b) -> b));
+
+        boolean isAsk = operationRequestType == OperationRequestType.SUBSCRIBE_ASK;
+        Map<String, List<String>> quoteCurrencyToPairsMap = InstrumentUtil.buildQuoteCurrencyToPairsMap(pairs);
+
+        List<SubscriptionItem> subscriptionItems = new ArrayList<>();
+        for (Map.Entry<String, Double> entry : requestVO.getAmount().entrySet()) {
+            String quoteCurrency = entry.getKey();
+            double amount = entry.getValue();
+            List<String> quoteCurrencyPairs = quoteCurrencyToPairsMap.getOrDefault(quoteCurrency, Collections.emptyList());
+            for (String pair : quoteCurrencyPairs) {
+                Instrument instrument = pairToInstrument.get(pair);
+                SubscriptionItem subscriptionItem = SubscriptionItem.builder()
+                        .isAsk(isAsk)
+                        .pair(pair)
+                        .quoteCurrency(quoteCurrency)
+                        .tokenId(instrument.getTokenId())
+                        .amount(amount).build();
+                subscriptionItems.add(subscriptionItem);
             }
         }
+
+        publisher.addSession(subscriptionItems, session);
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
-        for (RTFeedPublisher<?, ?> publisher : publishers.list()) {
-            try {
-                publisher.removeSession(session);
-            } catch (Exception e) {
-                log.error("Unexpected error on afterConnectionClosed(): {}", e.getMessage(), e);
-            }
+        try {
+            publisher.removeSession(session);
+        } catch (Exception e) {
+            log.error("Unexpected error on afterConnectionClosed(): {}", e.getMessage(), e);
         }
     }
 
@@ -106,6 +136,11 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         } catch (IOException ioe) {
             log.warn("Error sending problem response to client '{}'", errorMessage);
         }
+    }
+
+    private List<String> getMissingPairs(List<Instrument> instruments, Set<String> pairs) {
+        List<String> instrumentsPairs = instruments.stream().map(Instrument::getPair).collect(Collectors.toList());
+        return pairs.stream().filter(pair -> !instrumentsPairs.contains(pair)).collect(Collectors.toList());
     }
 
     private class SystemTask implements Runnable {

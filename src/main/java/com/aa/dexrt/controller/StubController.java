@@ -1,17 +1,33 @@
 package com.aa.dexrt.controller;
 
-import javax.sound.midi.Instrument;
-
 import com.aa.dexrt.domain.DexPriceResponse;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController("/dexrt/stub")
 public class StubController {
-    @GetMapping("/price")
-    public DexPriceResponse getStubPrice(Instrument instrument, double size, boolean isAsk) {
+
+    @GetMapping("/bid_price")
+    public DexPriceResponse getBidPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency") String currency,
+                                         @RequestParam("amount") double amount) {
+        return buildStub(false, tokenId, currency, amount);
+    }
+
+    @GetMapping("/ask_price")
+    public DexPriceResponse getAslPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency") String currency,
+                                        @RequestParam("amount") double amount) {
+        return buildStub(true, tokenId, currency, amount);
+    }
+
+    private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount) {
+        double price = (double) (tokenId + currency + amount + isAsk).hashCode();
         return DexPriceResponse.builder()
-                .price((double)instrument.hashCode())
+                .price(price)
+                .isAsk(isAsk)
+                .error("0")
+                .requestTime(System.currentTimeMillis())
+                .apiResponseTime(System.currentTimeMillis())
                 .build();
     }
 }

@@ -1,6 +1,13 @@
 package com.aa.dexrt;
 
+import java.util.concurrent.Flow;
+
+import com.aa.dexrt.component.RestCallerService;
+import com.aa.dexrt.repository.InstrumentRepository;
+import com.aa.dexrt.service.DexPriceCallerService;
+import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.service.RTServerWebSocketHandler;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -13,9 +20,15 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 public class DexRTServer implements WebSocketConfigurer {
     public static final String RT_API_URI = "/realtime/v1";
 
+    @Autowired
+    private InstrumentRepository instrumentRepository;
+
+    @Autowired
+    private RTFeedPublisher rtFeedPublisher;
+
     @Bean
     RTServerWebSocketHandler handler(){
-        return new RTServerWebSocketHandler();
+        return new RTServerWebSocketHandler(rtFeedPublisher, instrumentRepository);
     }
 
     @Override

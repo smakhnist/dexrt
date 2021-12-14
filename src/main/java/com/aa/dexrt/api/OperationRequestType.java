@@ -1,8 +1,8 @@
 package com.aa.dexrt.api;
 
 public enum OperationRequestType {
-    SUBSCRIBE_ASKS,
-    SUBSCRIBE_BIDS,
+    SUBSCRIBE_ASK,
+    SUBSCRIBE_BID,
 
     PING(true);
 
