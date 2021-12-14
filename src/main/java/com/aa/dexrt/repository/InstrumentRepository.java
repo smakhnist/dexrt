@@ -12,4 +12,17 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface InstrumentRepository extends MongoRepository<Instrument, String> {
     List<Instrument> findAllByPairInAndDexIs(Set<String> pair, Dex dex);
+    /*
+
+    default List<Instrument> findAllByPairInAndDexIs(Set<String> pair, Dex dex){
+        return List.of(
+                new Instrument("id1", "ADABUSD", "tokenId1", Dex.PANCAKESWAP),
+                new Instrument("id2", "ADABNB", "tokenId2", Dex.PANCAKESWAP),
+                new Instrument("id3", "SOLBUSD", "tokenId3", Dex.PANCAKESWAP),
+                new Instrument("id4", "SOLBNB", "tokenId4", Dex.PANCAKESWAP)
+                );
+    }
+
+     */
+
 }
