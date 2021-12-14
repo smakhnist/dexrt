@@ -15,8 +15,10 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 /*
     ws ws://localhost:8080/realtime/v1
     {"operation":"ping"}
-    {"operation":"subscribeBid", "pairs":["SOL", "ADA"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
-    "operation":"subscribeAsk", "pairs":["SOL", "ADA"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
+
+    {"operation":"subscribeBid", "pairs":["SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
+
+    {"operation":"subscribeAsk", "pairs":["SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
 */
 public class RTClientIntTestMain {
     public static void main(String[] args) throws ExecutionException, InterruptedException, IOException {
@@ -26,7 +28,7 @@ public class RTClientIntTestMain {
         SimpleClientWebSocketHandler handler = new SimpleClientWebSocketHandler(latch);
         WebSocketSession session = wsClient.doHandshake(handler, "ws://localhost:8080/realtime/v1").get();
 
-        ClientRequestVO subscribeTrades = new ClientRequestVO("subscribeBid", "pancakeswap", List.of("SOL", "ADA"),
+        ClientRequestVO subscribeTrades = new ClientRequestVO("subscribeBid", "pancakeswap", List.of("SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"),
                 Map.of("BNB", 0.2, "BUSD", 100.0), null);
         session.sendMessage(RTServerUtil.toTextMessage(subscribeTrades));
 
