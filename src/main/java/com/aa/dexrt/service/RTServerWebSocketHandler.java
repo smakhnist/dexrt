@@ -3,7 +3,6 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,7 +70,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void handleSubscribeOperation(WebSocketSession session, ClientRequestVO requestVO, OperationRequestType operationRequestType) {
-        Set<String> pairs = new HashSet<>(requestVO.getSymbols());
+        Set<String> pairs = new HashSet<>(requestVO.getPairs());
         Dex dex = Dex.fromString(requestVO.getDex());
         List<Instrument> instruments = instrumentRepository.findAllByPairInAndDexIs(pairs, dex);
         if (instruments.size() != pairs.size()) {
