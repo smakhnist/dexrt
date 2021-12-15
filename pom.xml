@@ -19,7 +19,7 @@
 
     <groupId>com.aa</groupId>
     <artifactId>dexrt</artifactId>
-    <version>0.0.1</version>
+    <version>1.0</version>
 
     <dependencies>
         <dependency>
