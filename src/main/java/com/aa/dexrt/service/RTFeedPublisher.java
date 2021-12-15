@@ -8,8 +8,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.PostConstruct;
 
@@ -30,8 +32,8 @@ public class RTFeedPublisher {
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new HashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
+    private final ExecutorService dexPriceCallerPool = Executors.newCachedThreadPool();
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
-    private List<WebSocketSession> sessionsToRemove = new ArrayList<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
@@ -42,31 +44,49 @@ public class RTFeedPublisher {
 
     private class EngineRunnable implements Runnable {
 
+        public static final int LOOP_ITERATION_MAX_TIME_SECONDS = 60;
+
         @Override
         public void run() {
             isRunning.set(true);
             while (isRunning.get()) {
-                for (Map.Entry<SubscriptionItem, Set<WebSocketSession>> entry : sessionsMap.entrySet()) {
-                    SubscriptionItem subscriptionItem = entry.getKey();
-                    // Set<WebSocketSession> sessions = entry.getValue();
-                    DexPriceResponse dexPriceResponse =
-                            dexPriceCallerService.call(subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(),
-                                    subscriptionItem.isAsk());
-                    if ("0".equals(dexPriceResponse.getError())) {
-                        // todo @kate need add check if price has changed. Need to add cacheMap
-                        onNewFeedUpdate(subscriptionItem, dexPriceResponse);
-                    } else {
-                        // todo kafka log
-                    }
+                // yes we need a new collection instance as map is mutable while we use CountDownLatch
+                List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
+
+                CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
+                for (SubscriptionItem subscriptionItem : subscriptionItems) {
+
+                    dexPriceCallerPool.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                DexPriceResponse dexPriceResponse =
+                                        dexPriceCallerService.call(subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(),
+                                                subscriptionItem.isAsk());
+                                if ("0".equals(dexPriceResponse.getError())) {
+                                    // todo @kate need add check if price has changed. Need to add cacheMap
+                                    onNewFeedUpdate(subscriptionItem, dexPriceResponse);
+                                } else {
+                                    log.error("dexPriceResponse with error. {}", dexPriceResponse);
+                                    // todo better kafka log
+                                }
+                            } catch (Exception e){
+                                log.error("Error calling dexPriceCallerService", e);
+                                // todo better kafka log
+                            } finally {
+                                countDownLatch.countDown();
+                            }
+                        }
+                    });
                 }
-                // processing remove session requests
-                for (WebSocketSession sessionToRemove : sessionsToRemove) {
-                    for (SubscriptionItem item : sessionIdToItems.getOrDefault(sessionToRemove.getId(), Collections.emptySet())) {
-                        sessionsMap.get(item).remove(sessionToRemove);
+
+                try {
+                    if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)){
+                        log.error("!!! For some reason iteration takes more than {} seconds", LOOP_ITERATION_MAX_TIME_SECONDS);
                     }
-                    sessionIdToItems.remove(sessionToRemove.getId());
+                } catch (InterruptedException e) {
+                    log.error("InterruptedException", e);
                 }
-                sessionsToRemove.clear();
             }
         }
     }
@@ -76,16 +96,20 @@ public class RTFeedPublisher {
     }
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
-        sessionIdToItems.putIfAbsent(session.getId(), Collections.synchronizedSet(new HashSet<>())); // yes synchronizedList is essential.
+        sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
         for (SubscriptionItem item : items) {
             sessionIdToItems.get(session.getId()).add(item);
-            sessionsMap.putIfAbsent(item, new HashSet<>()); // yes synchronizedList is important.
+            sessionsMap.putIfAbsent(item, Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
             sessionsMap.get(item).add(session);
         }
     }
 
     public void removeSession(WebSocketSession session) {
-        sessionsToRemove.add(session);
+        for (SubscriptionItem subscriptionItem : sessionIdToItems.getOrDefault(session.getId(), Collections.emptySet())) {
+            sessionsMap.get(subscriptionItem).remove(session);
+        }
+
+        sessionIdToItems.remove(session.getId());
     }
 
     public void onNewFeedUpdate(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse) {
