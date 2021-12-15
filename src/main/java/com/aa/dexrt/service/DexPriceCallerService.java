@@ -33,7 +33,7 @@ public class DexPriceCallerService {
         long requestTime = System.currentTimeMillis();
         final Map<String, Object> params = Map.of("token_id", tokenId, "currency", currency, "amount", String.valueOf(amount));
         String url = isAsk ? askServiceEndpoint : bidServiceEndpoint;
-        DexPriceResponse response = restCallerService.callForObject(url, HttpMethod.GET, new HttpHeaders(), params, DexPriceResponse.class);
+        DexPriceResponse response = restCallerService.callForObject(url, HttpMethod.POST, new HttpHeaders(), params, DexPriceResponse.class);
         response.setRequestTime(requestTime);
         response.setApiResponseTime(System.currentTimeMillis());
         return response;
