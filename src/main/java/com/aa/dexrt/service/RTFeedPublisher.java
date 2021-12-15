@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -34,6 +35,7 @@ public class RTFeedPublisher {
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
     private final ExecutorService dexPriceCallerPool = Executors.newCachedThreadPool();
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
+    private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new HashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
@@ -64,8 +66,11 @@ public class RTFeedPublisher {
                                         dexPriceCallerService.call(subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(),
                                                 subscriptionItem.isAsk());
                                 if ("0".equals(dexPriceResponse.getError())) {
-                                    // todo @kate need add check if price has changed. Need to add cacheMap
-                                    onNewFeedUpdate(subscriptionItem, dexPriceResponse);
+                                    DexPriceResponse prevResponse = lastResponseCache.get(subscriptionItem);
+                                    if (!Objects.equals(prevResponse.getPrice(), dexPriceResponse.getPrice())) { // if price has updated
+                                        onNewFeedUpdate(subscriptionItem, dexPriceResponse);
+                                    }
+                                    lastResponseCache.put(subscriptionItem, dexPriceResponse);
                                 } else {
                                     log.error("dexPriceResponse with error. {}", dexPriceResponse);
                                     // todo better kafka log
