@@ -36,6 +36,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final RTFeedPublisher publisher;
     private final InstrumentRepository instrumentRepository;
+    private final HealthMonitor healthMonitor;
 
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
 
@@ -105,6 +106,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         try {
             publisher.removeSession(session);
+            healthMonitor.getActiveSessions().decrementAndGet();
         } catch (Exception e) {
             log.error("Unexpected error on afterConnectionClosed(): {}", e.getMessage(), e);
         }
@@ -113,6 +115,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         try {
+            healthMonitor.getActiveSessions().incrementAndGet();
             session.sendMessage(RTServerUtil.toTextMessage(new ConnectionResponseVO()));
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);

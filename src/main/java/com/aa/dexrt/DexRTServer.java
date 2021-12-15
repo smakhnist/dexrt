@@ -5,6 +5,7 @@ import java.util.concurrent.Flow;
 import com.aa.dexrt.component.RestCallerService;
 import com.aa.dexrt.repository.InstrumentRepository;
 import com.aa.dexrt.service.DexPriceCallerService;
+import com.aa.dexrt.service.HealthMonitor;
 import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.service.RTServerWebSocketHandler;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,9 +27,12 @@ public class DexRTServer implements WebSocketConfigurer {
     @Autowired
     private RTFeedPublisher rtFeedPublisher;
 
+    @Autowired
+    private HealthMonitor healthMonitor;
+
     @Bean
     RTServerWebSocketHandler handler(){
-        return new RTServerWebSocketHandler(rtFeedPublisher, instrumentRepository);
+        return new RTServerWebSocketHandler(rtFeedPublisher, instrumentRepository, healthMonitor);
     }
 
     @Override

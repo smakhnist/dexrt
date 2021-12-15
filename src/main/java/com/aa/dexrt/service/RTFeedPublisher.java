@@ -20,6 +20,7 @@ import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.domain.DexPriceResponse;
 import com.aa.dexrt.domain.SubscriptionItem;
 import com.aa.dexrt.util.RTServerUtil;
+import com.aa.dexrt.util.StopWatch;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,7 @@ import org.springframework.web.socket.WebSocketSession;
 @RequiredArgsConstructor
 public class RTFeedPublisher {
     private final DexPriceCallerService dexPriceCallerService;
+    private final HealthMonitor healthMonitor;
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new HashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
@@ -52,19 +54,26 @@ public class RTFeedPublisher {
         public void run() {
             isRunning.set(true);
             while (isRunning.get()) {
+                StopWatch iterationStopWatch = new StopWatch();
+
                 // yes we need a new collection instance as map is mutable while we use CountDownLatch
                 List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
-
+                healthMonitor.setSubscriptionItems(subscriptionItems.size());
                 CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
                 for (SubscriptionItem subscriptionItem : subscriptionItems) {
-
                     dexPriceCallerPool.execute(new Runnable() {
                         @Override
                         public void run() {
                             try {
+                                StopWatch singleCallStopWatch = new StopWatch();
                                 DexPriceResponse dexPriceResponse =
                                         dexPriceCallerService.call(subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(),
                                                 subscriptionItem.isAsk());
+                                long singleCallTime = singleCallStopWatch.stop();
+                                healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
+                                healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
+                                healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
+
                                 if ("0".equals(dexPriceResponse.getError())) {
                                     DexPriceResponse prevResponse = lastResponseCache.get(subscriptionItem);
                                     if (!Objects.equals(prevResponse.getPrice(), dexPriceResponse.getPrice())) { // if price has updated
@@ -72,10 +81,12 @@ public class RTFeedPublisher {
                                     }
                                     lastResponseCache.put(subscriptionItem, dexPriceResponse);
                                 } else {
+                                    healthMonitor.getErrorResponseAmount().incrementAndGet();
                                     log.error("dexPriceResponse with error. {}", dexPriceResponse);
                                     // todo better kafka log
                                 }
                             } catch (Exception e){
+                                healthMonitor.getErrorResponseAmount().incrementAndGet();
                                 log.error("Error calling dexPriceCallerService", e);
                                 // todo better kafka log
                             } finally {
@@ -91,6 +102,11 @@ public class RTFeedPublisher {
                     }
                 } catch (InterruptedException e) {
                     log.error("InterruptedException", e);
+                } finally {
+                    long iterationTime = iterationStopWatch.stop();
+                    healthMonitor.getCurrentFullIterationTime().set(iterationTime);
+                    healthMonitor.getMaxFullIterationTime().accumulateAndGet(iterationTime, Math::max);
+                    healthMonitor.getAvgFullIterationTime().accumulateAngGet(iterationTime);
                 }
             }
         }
