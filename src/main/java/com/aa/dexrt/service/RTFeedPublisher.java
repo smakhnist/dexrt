@@ -1,21 +1,5 @@
 package com.aa.dexrt.service;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import javax.annotation.PostConstruct;
-
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.domain.DexPriceResponse;
 import com.aa.dexrt.domain.SubscriptionItem;
@@ -26,6 +10,24 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
 
+import javax.annotation.PostConstruct;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -33,7 +35,7 @@ public class RTFeedPublisher {
     private final DexPriceCallerService dexPriceCallerService;
     private final HealthMonitor healthMonitor;
 
-    private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new HashMap<>();
+    private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
     private final ExecutorService dexPriceCallerPool = Executors.newCachedThreadPool();
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
@@ -75,8 +77,8 @@ public class RTFeedPublisher {
                                 healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
 
                                 if ("0".equals(dexPriceResponse.getError())) {
-                                    DexPriceResponse prevResponse = lastResponseCache.get(subscriptionItem);
-                                    if (!Objects.equals(prevResponse.getPrice(), dexPriceResponse.getPrice())) { // if price has updated
+                                    double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getPrice).orElse(Double.NaN);
+                                    if (!Objects.equals(prevPrice, dexPriceResponse.getPrice())) { // if price has updated
                                         onNewFeedUpdate(subscriptionItem, dexPriceResponse);
                                     }
                                     lastResponseCache.put(subscriptionItem, dexPriceResponse);

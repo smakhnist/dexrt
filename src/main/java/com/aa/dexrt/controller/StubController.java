@@ -2,10 +2,12 @@ package com.aa.dexrt.controller;
 
 import com.aa.dexrt.domain.DexPriceResponse;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@RestController("/dexrt/stub")
+@RestController
+@RequestMapping("/dexrt/stub")
 public class StubController {
 
     @GetMapping("/bid_price")
@@ -21,7 +23,7 @@ public class StubController {
     }
 
     private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount) {
-        double price = (double) (tokenId + currency + amount + isAsk).hashCode();
+        double price = System.currentTimeMillis() / (10.0 * 1000.0);
         return DexPriceResponse.builder()
                 .price(price)
                 .isAsk(isAsk)
