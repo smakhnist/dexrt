@@ -138,18 +138,20 @@ public class RTFeedPublisher {
     }
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
-        if (!isAlive) {
+        if (isAlive) {
+            sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
+            for (SubscriptionItem item : items) {
+                sessionIdToItems.get(session.getId()).add(item);
+                sessionsMap.putIfAbsent(item,
+                        Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
+                sessionsMap.get(item).add(session);
+            }
+        } else {
             try {
                 session.close(CloseStatus.SERVER_ERROR);
             } catch (IOException e) {
                 log.warn("Unable to close newly arrived session {}", session.getId());
             }
-        }
-        sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
-        for (SubscriptionItem item : items) {
-            sessionIdToItems.get(session.getId()).add(item);
-            sessionsMap.putIfAbsent(item, Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
-            sessionsMap.get(item).add(session);
         }
     }
 
