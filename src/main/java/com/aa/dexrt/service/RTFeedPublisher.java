@@ -40,6 +40,8 @@ public class RTFeedPublisher {
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
+    private final Map<String, Boolean> sessionIdToBothBidAskFlag = new HashMap<>();
+
     private final ExecutorService dexPriceCallerPool = Executors.newCachedThreadPool();
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new HashMap<>();
@@ -137,8 +139,9 @@ public class RTFeedPublisher {
         isRunning.set(false);
     }
 
-    public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
+    public void addSession(List<SubscriptionItem> items, WebSocketSession session, boolean isBothBidAskRequest) {
         if (isAlive) {
+            sessionIdToBothBidAskFlag.putIfAbsent(session.getId(), isBothBidAskRequest);
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
             for (SubscriptionItem item : items) {
                 sessionIdToItems.get(session.getId()).add(item);
@@ -161,6 +164,7 @@ public class RTFeedPublisher {
         }
 
         sessionIdToItems.remove(session.getId());
+        sessionIdToBothBidAskFlag.remove(session.getId());
     }
 
     private void onNewFeedUpdate(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse) {
@@ -181,15 +185,22 @@ public class RTFeedPublisher {
     }
 
     private void respondToSession(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse, WebSocketSession session) throws IOException {
-        SubscriptionItem oppositeItem = SubscriptionItem.builder()
-                                            .amount(subscriptionItem.getAmount())
-                                            .pair(subscriptionItem.getPair())
-                                            .quoteCurrency(subscriptionItem.getQuoteCurrency())
-                                            .tokenId(subscriptionItem.getTokenId())
-                                            .isAsk(!subscriptionItem.isAsk())
-                                            .build();
-        DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
-        Double lastOppositeDexPriceValue = lastOppositeDexPriceResponse != null ? lastOppositeDexPriceResponse.getPrice() : null;
+        boolean isBothBidAsk = sessionIdToBothBidAskFlag.getOrDefault(session.getId(), false);
+        Double lastOppositeDexPriceValue = null;
+        if (isBothBidAsk){
+            SubscriptionItem oppositeItem = SubscriptionItem.builder()
+                                                .amount(subscriptionItem.getAmount())
+                                                .pair(subscriptionItem.getPair())
+                                                .quoteCurrency(subscriptionItem.getQuoteCurrency())
+                                                .tokenId(subscriptionItem.getTokenId())
+                                                .isAsk(!subscriptionItem.isAsk())
+                                                .build();
+            DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
+            lastOppositeDexPriceValue = lastOppositeDexPriceResponse != null ? lastOppositeDexPriceResponse.getPrice() : null;
+            if (lastOppositeDexPriceValue == null) { // for both bid / ask request we need to have bid and ask objects
+                return;
+            }
+        }
 
         DexOfferRT dexOfferRT = DexOfferRT.builder()
                 .pair(subscriptionItem.getPair())

@@ -106,7 +106,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             }
         }
 
-        publisher.addSession(subscriptionItems, session);
+        publisher.addSession(subscriptionItems, session, isAskRequest && isBidRequest);
     }
 
     @Override
