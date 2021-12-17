@@ -1,16 +1,5 @@
 package com.aa.dexrt.service;
 
-import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.domain.DexPriceResponse;
-import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.util.RTServerUtil;
-import com.aa.dexrt.util.StopWatch;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
-import org.springframework.web.socket.WebSocketSession;
-
-import javax.annotation.PostConstruct;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +16,20 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.annotation.PostConstruct;
+
+import com.aa.dexrt.api.DexOfferRT;
+import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.domain.SubscriptionItem;
+import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
+import com.aa.dexrt.util.RTServerUtil;
+import com.aa.dexrt.util.StopWatch;
+import com.aa.dexrt.util.ThreadUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketSession;
 
 @Slf4j
 @Component
@@ -42,6 +45,7 @@ public class RTFeedPublisher {
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new HashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
+    private boolean isAlive;
 
     @PostConstruct
     private void postConstruct() {
@@ -55,8 +59,25 @@ public class RTFeedPublisher {
         @Override
         public void run() {
             isRunning.set(true);
+            int findActiveNodeAttempt = 0;
             while (isRunning.get()) {
                 StopWatch iterationStopWatch = new StopWatch();
+
+                String activeNodeEndpoint;
+                try {
+                    activeNodeEndpoint = dexPriceCallerService.getActiveNodeEndpoint();
+                    isAlive = true;
+                    findActiveNodeAttempt = 0;
+                } catch (BlockchainNodesNotResponding e) {
+                    log.error(e.getMessage());
+                    ++findActiveNodeAttempt;
+                    if (isAlive && findActiveNodeAttempt > 30) { // > 30 sec
+                        isAlive = false;
+                        closeAllSessions();
+                    }
+                    ThreadUtil.safeSleep(1000L);
+                    continue;
+                }
 
                 // yes we need a new collection instance as map is mutable while we use CountDownLatch
                 List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
@@ -68,9 +89,7 @@ public class RTFeedPublisher {
                         public void run() {
                             try {
                                 StopWatch singleCallStopWatch = new StopWatch();
-                                DexPriceResponse dexPriceResponse =
-                                        dexPriceCallerService.call(subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(),
-                                                subscriptionItem.isAsk());
+                                DexPriceResponse dexPriceResponse = dexPriceCallerService.call(activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(), subscriptionItem.isAsk());
                                 long singleCallTime = singleCallStopWatch.stop();
                                 healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
                                 healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
@@ -119,6 +138,13 @@ public class RTFeedPublisher {
     }
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
+        if (!isAlive) {
+            try {
+                session.close(CloseStatus.SERVER_ERROR);
+            } catch (IOException e) {
+                log.warn("Unable to close newly arrived session {}", session.getId());
+            }
+        }
         sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
         for (SubscriptionItem item : items) {
             sessionIdToItems.get(session.getId()).add(item);
@@ -135,7 +161,7 @@ public class RTFeedPublisher {
         sessionIdToItems.remove(session.getId());
     }
 
-    public void onNewFeedUpdate(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse) {
+    private void onNewFeedUpdate(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse) {
         onNewFeedResponseExecutor.execute(() -> respondToClients(subscriptionItem, dexPriceResponse));
     }
 
@@ -161,5 +187,21 @@ public class RTFeedPublisher {
                 .time(dexPriceResponse.getApiResponseTime())
                 .build();
         session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
+    }
+
+    private void closeAllSessions() {
+        Set<WebSocketSession> allSessions = new HashSet<>();
+        for (Map.Entry<SubscriptionItem, Set<WebSocketSession>> entry: sessionsMap.entrySet()){
+            allSessions.addAll(entry.getValue());
+        }
+        for (WebSocketSession session : allSessions) {
+            try {
+                session.close(CloseStatus.GOING_AWAY);
+            } catch (IOException e) {
+                log.warn("Unable to close active session {}", session.getId());
+            }
+        }
+        sessionsMap.clear();
+        sessionIdToItems.clear();
     }
 }

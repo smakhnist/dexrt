@@ -1,6 +1,7 @@
 package com.aa.dexrt.controller;
 
 import com.aa.dexrt.domain.DexPriceResponse;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -9,10 +10,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/dexrt/stub")
 public class StubController {
+    @GetMapping("/health-check")
+    public String healthCheck() {
+        return "true";
+    }
 
     @PostMapping("/bid_price")
     public DexPriceResponse getBidPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency") String currency,
-                                         @RequestParam("amount") double amount) {
+                                        @RequestParam("amount") double amount) {
         return buildStub(false, tokenId, currency, amount);
     }
 
