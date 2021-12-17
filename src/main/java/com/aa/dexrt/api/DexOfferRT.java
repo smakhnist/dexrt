@@ -10,15 +10,14 @@ import lombok.Getter;
 @Builder
 public class DexOfferRT {
 
-
-    @JsonProperty(value = "isAsk")
-    private boolean isAsk;
-
     @JsonProperty(value = "pair")
     private String pair;
 
-    @JsonProperty(value = "price")
-    private double price;
+    @JsonProperty(value = "bid")
+    private Double bid;
+
+    @JsonProperty(value = "ask")
+    private Double ask;
 
     @JsonProperty(value = "amount")
     private double amount;

@@ -181,10 +181,20 @@ public class RTFeedPublisher {
     }
 
     private void respondToSession(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse, WebSocketSession session) throws IOException {
+        SubscriptionItem oppositeItem = SubscriptionItem.builder()
+                                            .amount(subscriptionItem.getAmount())
+                                            .pair(subscriptionItem.getPair())
+                                            .quoteCurrency(subscriptionItem.getQuoteCurrency())
+                                            .tokenId(subscriptionItem.getTokenId())
+                                            .isAsk(!subscriptionItem.isAsk())
+                                            .build();
+        DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
+        Double lastOppositeDexPriceValue = lastOppositeDexPriceResponse != null ? lastOppositeDexPriceResponse.getPrice() : null;
+
         DexOfferRT dexOfferRT = DexOfferRT.builder()
                 .pair(subscriptionItem.getPair())
-                .isAsk(subscriptionItem.isAsk())
-                .price(dexPriceResponse.getPrice())
+                .ask(subscriptionItem.isAsk() ? dexPriceResponse.getPrice() : lastOppositeDexPriceValue)
+                .bid(!subscriptionItem.isAsk() ? dexPriceResponse.getPrice() : lastOppositeDexPriceValue)
                 .amount(subscriptionItem.getAmount())
                 .time(dexPriceResponse.getApiResponseTime())
                 .build();

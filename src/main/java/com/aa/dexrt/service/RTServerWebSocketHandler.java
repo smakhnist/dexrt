@@ -3,6 +3,7 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +80,8 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         }
         Map<String, Instrument> pairToInstrument = instruments.stream().collect(Collectors.toMap(Instrument::getPair, i -> i, (a, b) -> b));
 
-        boolean isAsk = operationRequestType == OperationRequestType.SUBSCRIBE_ASK;
+        boolean isAskRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_ASK, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
+        boolean isBidRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_BID, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
         Map<String, List<String>> quoteCurrencyToPairsMap = InstrumentUtil.buildQuoteCurrencyToPairsMap(pairs);
 
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
@@ -89,13 +91,18 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             List<String> quoteCurrencyPairs = quoteCurrencyToPairsMap.getOrDefault(quoteCurrency, Collections.emptyList());
             for (String pair : quoteCurrencyPairs) {
                 Instrument instrument = pairToInstrument.get(pair);
-                SubscriptionItem subscriptionItem = SubscriptionItem.builder()
-                        .isAsk(isAsk)
+                SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
                         .pair(pair)
                         .quoteCurrency(quoteCurrency)
                         .tokenId(instrument.getTokenId())
-                        .amount(amount).build();
-                subscriptionItems.add(subscriptionItem);
+                        .amount(amount);
+
+                if (isAskRequest) {
+                    subscriptionItems.add(subscriptionItemBuilder.isAsk(true).build());
+                }
+                if (isBidRequest) {
+                    subscriptionItems.add(subscriptionItemBuilder.isAsk(false).build());
+                }
             }
         }
 
