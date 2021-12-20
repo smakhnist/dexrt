@@ -26,9 +26,9 @@ public class RTClientIntTestMain {
 
         CountDownLatch latch = new CountDownLatch(30);
         SimpleClientWebSocketHandler handler = new SimpleClientWebSocketHandler(latch);
-        WebSocketSession session = wsClient.doHandshake(handler, "ws://localhost:8080/realtime/v1").get();
+        WebSocketSession session = wsClient.doHandshake(handler, "ws://localhost:8081/realtime/v1").get();
 
-        ClientRequestVO subscribeTrades = new ClientRequestVO("subscribeBid", "pancakeswap", List.of("SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"),
+        ClientRequestVO subscribeTrades = new ClientRequestVO("subscribeBidAsk", "pancakeswap", List.of("SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"),
                 Map.of("BNB", 0.2, "BUSD", 100.0), null);
         session.sendMessage(RTServerUtil.toTextMessage(subscribeTrades));
 
