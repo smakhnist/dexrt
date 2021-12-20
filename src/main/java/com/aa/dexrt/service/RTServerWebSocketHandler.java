@@ -85,9 +85,9 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         Map<String, List<String>> quoteCurrencyToPairsMap = InstrumentUtil.buildQuoteCurrencyToPairsMap(pairs);
 
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
-        for (Map.Entry<String, Double> entry : requestVO.getAmount().entrySet()) {
+        for (Map.Entry<String, Number> entry : requestVO.getAmount().entrySet()) {
             String quoteCurrency = entry.getKey();
-            double amount = entry.getValue();
+            double amount = entry.getValue().doubleValue();
             List<String> quoteCurrencyPairs = quoteCurrencyToPairsMap.getOrDefault(quoteCurrency, Collections.emptyList());
             for (String pair : quoteCurrencyPairs) {
                 Instrument instrument = pairToInstrument.get(pair);
