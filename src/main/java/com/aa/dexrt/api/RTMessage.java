@@ -1,5 +1,5 @@
 package com.aa.dexrt.api;
 
-public interface DexrtMessage {
+public interface RTMessage {
     String getMessageType();
 }

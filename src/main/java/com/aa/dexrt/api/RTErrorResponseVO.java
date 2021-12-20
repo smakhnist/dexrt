@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 
 @Getter
-public class RTErrorResponseVO implements DexrtMessage {
+public class RTErrorResponseVO implements RTMessage {
 
     @JsonProperty("messageType")
     private final String messageType = "error";

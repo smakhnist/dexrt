@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 
 @Getter
-public class SystemTaskMessage implements DexrtMessage {
+public class SystemTaskMessage implements RTMessage {
     @JsonProperty("messageType")
     private final String messageType = "system";
 

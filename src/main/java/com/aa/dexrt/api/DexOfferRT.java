@@ -8,7 +8,7 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 @Builder
-public class DexOfferRT implements DexrtMessage {
+public class DexOfferRT implements RTMessage {
 
     @JsonProperty("messageType")
     private final String messageType = "quote";
