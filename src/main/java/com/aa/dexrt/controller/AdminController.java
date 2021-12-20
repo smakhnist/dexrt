@@ -5,9 +5,11 @@ import com.aa.dexrt.controller.mapper.DtoMapper;
 import com.aa.dexrt.service.HealthMonitor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@RestController("/dexrt")
+@RestController()
+@RequestMapping("/dexrt")
 @RequiredArgsConstructor
 public class AdminController {
     private final DtoMapper dtoMapper;
