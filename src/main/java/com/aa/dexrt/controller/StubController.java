@@ -1,6 +1,7 @@
 package com.aa.dexrt.controller;
 
 import com.aa.dexrt.domain.DexPriceResponse;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/dexrt/stub")
+@Profile("local")
 public class StubController {
     @GetMapping("/health-check")
     public String healthCheck() {
@@ -28,7 +30,7 @@ public class StubController {
     }
 
     private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount) {
-        double price = System.currentTimeMillis() / (10.0 * 1000.0);
+        double price = System.currentTimeMillis() / 1000000000000.0;
         return DexPriceResponse.builder()
                 .price(price)
                 .isAsk(isAsk)
