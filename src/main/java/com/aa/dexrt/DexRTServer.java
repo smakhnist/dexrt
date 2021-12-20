@@ -1,6 +1,5 @@
 package com.aa.dexrt;
 
-import com.aa.dexrt.repository.InstrumentRepository;
 import com.aa.dexrt.service.HealthMonitor;
 import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.service.RTServerWebSocketHandler;
@@ -18,9 +17,6 @@ public class DexRTServer implements WebSocketConfigurer {
     public static final String RT_API_URI = "/realtime/v1";
 
     @Autowired
-    private InstrumentRepository instrumentRepository;
-
-    @Autowired
     private RTFeedPublisher rtFeedPublisher;
 
     @Autowired
@@ -28,7 +24,7 @@ public class DexRTServer implements WebSocketConfigurer {
 
     @Bean
     RTServerWebSocketHandler handler(){
-        return new RTServerWebSocketHandler(rtFeedPublisher, instrumentRepository, healthMonitor);
+        return new RTServerWebSocketHandler(rtFeedPublisher, healthMonitor);
     }
 
     @Override

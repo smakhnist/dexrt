@@ -18,18 +18,18 @@ public class StubController {
     }
 
     @PostMapping("/bid_price")
-    public DexPriceResponse getBidPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency") String currency,
-                                        @RequestParam("amount") double amount) {
-        return buildStub(false, tokenId, currency, amount);
+    public DexPriceResponse getBidPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
+                                        @RequestParam("amount") double amount, @RequestParam("dex_token_id") String dexTokenId) {
+        return buildStub(false, tokenId, quoteCurrencyTokenId, amount, dexTokenId);
     }
 
     @PostMapping("/ask_price")
-    public DexPriceResponse getAslPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency") String currency,
-                                        @RequestParam("amount") double amount) {
-        return buildStub(true, tokenId, currency, amount);
+    public DexPriceResponse getAslPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
+                                        @RequestParam("amount") double amount, @RequestParam("dex_token_id") String dexTokenId) {
+        return buildStub(true, tokenId, quoteCurrencyTokenId, amount, dexTokenId);
     }
 
-    private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount) {
+    private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount, String dexTokenId) {
         double price = System.currentTimeMillis() / 1000000000000.0;
         return DexPriceResponse.builder()
                 .price(price)

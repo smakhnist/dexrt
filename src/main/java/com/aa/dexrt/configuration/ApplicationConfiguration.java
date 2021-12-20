@@ -10,7 +10,6 @@ import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
-import org.springframework.data.mongodb.config.EnableMongoAuditing;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
@@ -18,7 +17,6 @@ import java.time.Duration;
 
 @Configuration
 @PropertySource(value = {"classpath:application-common.properties"})
-@EnableMongoAuditing
 public class ApplicationConfiguration {
     @Value("${max.connections}")
     private int maxConnections;

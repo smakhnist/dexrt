@@ -11,7 +11,8 @@ import lombok.Getter;
 public class SubscriptionItem {
     private String pair;
     private boolean isAsk;
-    private double amount;
     private String tokenId;
-    private String quoteCurrency;
+    private double amount;
+    private String quoteCurrencyTokenId;
+    private String dexTokenId;
 }

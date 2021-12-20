@@ -2,25 +2,17 @@ package com.aa.dexrt.service;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.ClientRequestVO;
 import com.aa.dexrt.api.ConnectionResponseVO;
+import com.aa.dexrt.api.InstrumentRequest;
 import com.aa.dexrt.api.OperationRequestType;
 import com.aa.dexrt.api.RTErrorResponseVO;
-import com.aa.dexrt.domain.Dex;
-import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.repository.InstrumentRepository;
-import com.aa.dexrt.util.InstrumentUtil;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +28,6 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 @RequiredArgsConstructor
 public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final RTFeedPublisher publisher;
-    private final InstrumentRepository instrumentRepository;
     private final HealthMonitor healthMonitor;
 
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
@@ -72,37 +63,23 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void handleSubscribeOperation(WebSocketSession session, ClientRequestVO requestVO, OperationRequestType operationRequestType) {
-        Set<String> pairs = new HashSet<>(requestVO.getPairs());
-        Dex dex = Dex.fromString(requestVO.getDex());
-        List<Instrument> instruments = instrumentRepository.findAllByPairInAndDexIs(pairs, dex);
-        if (instruments.size() != pairs.size()) {
-            throw new IllegalStateException(String.format("Following pairs are missing in DexRT database %s for %s", getMissingPairs(instruments, pairs), dex));
-        }
-        Map<String, Instrument> pairToInstrument = instruments.stream().collect(Collectors.toMap(Instrument::getPair, i -> i, (a, b) -> b));
-
         boolean isAskRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_ASK, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
         boolean isBidRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_BID, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
-        Map<String, List<String>> quoteCurrencyToPairsMap = InstrumentUtil.buildQuoteCurrencyToPairsMap(pairs);
 
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
-        for (Map.Entry<String, Number> entry : requestVO.getAmount().entrySet()) {
-            String quoteCurrency = entry.getKey();
-            double amount = entry.getValue().doubleValue();
-            List<String> quoteCurrencyPairs = quoteCurrencyToPairsMap.getOrDefault(quoteCurrency, Collections.emptyList());
-            for (String pair : quoteCurrencyPairs) {
-                Instrument instrument = pairToInstrument.get(pair);
-                SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
-                        .pair(pair)
-                        .quoteCurrency(quoteCurrency)
-                        .tokenId(instrument.getTokenId())
-                        .amount(amount);
+        for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
+            SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
+                    .pair(instrumentRequest.getPair())
+                    .tokenId(instrumentRequest.getTokenId())
+                    .quoteCurrencyTokenId(instrumentRequest.getQuoteCurrencyTokenId())
+                    .amount(instrumentRequest.getAmount())
+                    .dexTokenId(instrumentRequest.getDexTokenId());
 
-                if (isAskRequest) {
-                    subscriptionItems.add(subscriptionItemBuilder.isAsk(true).build());
-                }
-                if (isBidRequest) {
-                    subscriptionItems.add(subscriptionItemBuilder.isAsk(false).build());
-                }
+            if (isAskRequest) {
+                subscriptionItems.add(subscriptionItemBuilder.isAsk(true).build());
+            }
+            if (isBidRequest) {
+                subscriptionItems.add(subscriptionItemBuilder.isAsk(false).build());
             }
         }
 
@@ -145,11 +122,6 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         } catch (IOException ioe) {
             log.warn("Error sending problem response to client '{}'", errorMessage);
         }
-    }
-
-    private List<String> getMissingPairs(List<Instrument> instruments, Set<String> pairs) {
-        List<String> instrumentsPairs = instruments.stream().map(Instrument::getPair).collect(Collectors.toList());
-        return pairs.stream().filter(pair -> !instrumentsPairs.contains(pair)).collect(Collectors.toList());
     }
 
     private class SystemTask implements Runnable {

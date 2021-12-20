@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.PostConstruct;
+import javax.websocket.Session;
 
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.domain.DexPriceResponse;
@@ -91,7 +92,9 @@ public class RTFeedPublisher {
                         public void run() {
                             try {
                                 StopWatch singleCallStopWatch = new StopWatch();
-                                DexPriceResponse dexPriceResponse = dexPriceCallerService.call(activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrency(), subscriptionItem.getAmount(), subscriptionItem.isAsk());
+                                DexPriceResponse dexPriceResponse =
+                                        dexPriceCallerService.call(activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrencyTokenId(),
+                                                subscriptionItem.getAmount(), subscriptionItem.isAsk(), subscriptionItem.getDexTokenId());
                                 long singleCallTime = singleCallStopWatch.stop();
                                 healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
                                 healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
@@ -160,7 +163,11 @@ public class RTFeedPublisher {
 
     public void removeSession(WebSocketSession session) {
         for (SubscriptionItem subscriptionItem : sessionIdToItems.getOrDefault(session.getId(), Collections.emptySet())) {
-            sessionsMap.get(subscriptionItem).remove(session);
+            Set<WebSocketSession> webSocketSessions = sessionsMap.get(subscriptionItem);
+            webSocketSessions.remove(session);
+            if (webSocketSessions.isEmpty()){
+                sessionsMap.remove(subscriptionItem);
+            }
         }
 
         sessionIdToItems.remove(session.getId());
@@ -191,9 +198,10 @@ public class RTFeedPublisher {
             SubscriptionItem oppositeItem = SubscriptionItem.builder()
                                                 .amount(subscriptionItem.getAmount())
                                                 .pair(subscriptionItem.getPair())
-                                                .quoteCurrency(subscriptionItem.getQuoteCurrency())
+                                                .quoteCurrencyTokenId(subscriptionItem.getQuoteCurrencyTokenId())
                                                 .tokenId(subscriptionItem.getTokenId())
                                                 .isAsk(!subscriptionItem.isAsk())
+                                                .dexTokenId(subscriptionItem.getDexTokenId())
                                                 .build();
             DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
             lastOppositeDexPriceValue = lastOppositeDexPriceResponse != null ? lastOppositeDexPriceResponse.getPrice() : null;
@@ -226,5 +234,6 @@ public class RTFeedPublisher {
         }
         sessionsMap.clear();
         sessionIdToItems.clear();
+        sessionIdToBothBidAskFlag.clear();
     }
 }
