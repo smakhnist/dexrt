@@ -13,12 +13,14 @@ import org.springframework.web.socket.client.WebSocketClient;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 
 /*
-    ws ws://localhost:8080/realtime/v1
+    ws ws://localhost:8081/realtime/v1
     {"operation":"ping"}
 
     {"operation":"subscribeBid", "pairs":["SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
 
     {"operation":"subscribeAsk", "pairs":["SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
+
+    {"operation":"subscribeBidAsk", "pairs":["SOLBNB", "SOLBUSD", "ADABNB", "ADABUSD"], "amount" : {"BNB" : 0.2, "BUSD" : 100.0}}
 */
 public class RTClientIntTestMain {
     public static void main(String[] args) throws ExecutionException, InterruptedException, IOException {
