@@ -38,6 +38,8 @@ public class RTClientIntTestMain {
         SimpleClientWebSocketHandler handler = new SimpleClientWebSocketHandler(latch);
         WebSocketSession session = wsClient.doHandshake(handler, "ws://localhost:8081/realtime/v1").get();
 
+//        session.sendMessage(RTServerUtil.toTextMessage(ClientRequestVO.builder().operation("ping").build()));
+
         ClientRequestVO subscribeRequest = ClientRequestVO.builder()
                 .operation("subscribeBidAsk")
                 .instruments(buildInstrumentRequestList())

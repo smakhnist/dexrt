@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 
 import com.aa.dexrt.api.ConnectionResponseVO;
 import com.aa.dexrt.api.RTErrorResponseVO;
+import com.aa.dexrt.api.SystemTaskMessage;
 import com.aa.dexrt.api.request.ClientRequestVO;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
@@ -140,7 +141,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             try {
                 switch (operationRequestType) {
                     case PING:
-                        session.sendMessage(new TextMessage("pong"));
+                        session.sendMessage(RTServerUtil.toTextMessage(new SystemTaskMessage("pong")));
                         break;
                     default:
                         responseWithError(session, String.format("Unknown operation '%s' in request'", clientRequestVO.getOperation()));
