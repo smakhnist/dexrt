@@ -1,4 +1,4 @@
-package com.aa.dexrt.api;
+package com.aa.dexrt.api.request;
 
 import java.util.List;
 

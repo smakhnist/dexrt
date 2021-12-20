@@ -7,11 +7,11 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import com.aa.dexrt.api.ClientRequestVO;
 import com.aa.dexrt.api.ConnectionResponseVO;
-import com.aa.dexrt.api.InstrumentRequest;
-import com.aa.dexrt.api.OperationRequestType;
 import com.aa.dexrt.api.RTErrorResponseVO;
+import com.aa.dexrt.api.request.ClientRequestVO;
+import com.aa.dexrt.api.request.InstrumentRequest;
+import com.aa.dexrt.api.request.OperationRequestType;
 import com.aa.dexrt.domain.SubscriptionItem;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;

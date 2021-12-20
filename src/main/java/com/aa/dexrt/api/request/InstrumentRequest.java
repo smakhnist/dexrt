@@ -1,4 +1,4 @@
-package com.aa.dexrt.api;
+package com.aa.dexrt.api.request;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
@@ -13,13 +13,16 @@ import lombok.NoArgsConstructor;
 public class InstrumentRequest {
     @JsonProperty(value = "pair", required = true)
     private String pair;
+
     @JsonProperty(value = "tokenId", required = true)
     private String tokenId;
 
     @JsonProperty(value = "quoteCurrencyTokenId", required = true)
     private String quoteCurrencyTokenId;
+
     @JsonProperty(value = "amount", required = true)
     private double amount;
+
     @JsonProperty(value = "dexTokenId", required = true)
     private String dexTokenId;
 }

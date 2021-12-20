@@ -1,4 +1,4 @@
-package com.aa.dexrt.api;
+package com.aa.dexrt.api.request;
 
 public enum OperationRequestType {
     SUBSCRIBE_ASK,

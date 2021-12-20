@@ -8,20 +8,23 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 @Builder
-public class DexOfferRT {
+public class DexOfferRT implements DexrtMessage {
+
+    @JsonProperty("messageType")
+    private final String messageType = "quote";
 
     @JsonProperty(value = "pair")
-    private String pair;
+    private final String pair;
 
     @JsonProperty(value = "bid")
-    private Double bid;
+    private final Double bid;
 
     @JsonProperty(value = "ask")
-    private Double ask;
+    private final Double ask;
 
     @JsonProperty(value = "amount")
-    private double amount;
+    private final double amount;
 
     @JsonProperty(value = "time")
-    private long time;
+    private final long time;
 }

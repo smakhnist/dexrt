@@ -3,7 +3,6 @@ package com.aa.dexrt.domain;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.Getter;
 
 @AllArgsConstructor
 @Data

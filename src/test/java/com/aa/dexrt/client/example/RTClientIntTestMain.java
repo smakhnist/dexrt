@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 
-import com.aa.dexrt.api.ClientRequestVO;
-import com.aa.dexrt.api.InstrumentRequest;
+import com.aa.dexrt.api.request.ClientRequestVO;
+import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.util.RTServerUtil;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.WebSocketClient;

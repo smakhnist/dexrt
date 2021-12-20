@@ -1,5 +1,9 @@
 package com.aa.dexrt.service;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
 import com.aa.dexrt.component.RestCallerService;
 import com.aa.dexrt.domain.DexPriceResponse;
 import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
@@ -10,10 +14,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
