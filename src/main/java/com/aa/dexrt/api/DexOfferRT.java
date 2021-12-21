@@ -9,9 +9,10 @@ import lombok.Getter;
 @AllArgsConstructor
 @Builder
 public class DexOfferRT implements RTMessage {
+    public static final String QUOTE_MESSAGE_TYPE = "quote";
 
     @JsonProperty("messageType")
-    private final String messageType = "quote";
+    private final String messageType = QUOTE_MESSAGE_TYPE;
 
     @JsonProperty(value = "pair")
     private final String pair;
