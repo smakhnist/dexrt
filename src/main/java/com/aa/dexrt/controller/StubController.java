@@ -19,13 +19,13 @@ public class StubController {
 
     @PostMapping("/bid_price")
     public DexPriceResponse getBidPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
-                                        @RequestParam("amount") double amount, @RequestParam("dex_token_id") String dexTokenId) {
+                                        @RequestParam("amount") double amount, @RequestParam(value = "dex_token_id", required = false) String dexTokenId) {
         return buildStub(false, tokenId, quoteCurrencyTokenId, amount, dexTokenId);
     }
 
     @PostMapping("/ask_price")
-    public DexPriceResponse getAslPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
-                                        @RequestParam("amount") double amount, @RequestParam("dex_token_id") String dexTokenId) {
+    public DexPriceResponse getAskPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
+                                        @RequestParam("amount") double amount, @RequestParam(value = "dex_token_id", required = false) String dexTokenId) {
         return buildStub(true, tokenId, quoteCurrencyTokenId, amount, dexTokenId);
     }
 
