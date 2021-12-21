@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/dexrt/stub")
-@Profile("local")
+@Profile("local-stub")
 public class StubController {
     @GetMapping("/health-check")
     public String healthCheck() {

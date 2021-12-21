@@ -36,7 +36,7 @@
         <pattern>${logback.default_pattern}</pattern>
     </appender>
 
-    <springProfile name="local,default">
+    <springProfile name="local,local-stub,default">
         <root level="info">
             <appender-ref ref="STDOUT"/>
         </root>
