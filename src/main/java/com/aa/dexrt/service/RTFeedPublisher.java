@@ -107,7 +107,7 @@ public class RTFeedPublisher {
                                     lastResponseCache.put(subscriptionItem, dexPriceResponse);
                                 } else {
                                     healthMonitor.getErrorResponseAmount().incrementAndGet();
-                                    log.error("dexPriceResponse with error. {}", dexPriceResponse);
+                                    log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), dexPriceResponse);
                                     // todo better kafka log
                                 }
                             } catch (Exception e){
