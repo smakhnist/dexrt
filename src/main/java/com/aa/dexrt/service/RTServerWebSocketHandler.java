@@ -9,7 +9,7 @@ import java.util.concurrent.Executors;
 
 import com.aa.dexrt.api.RTErrorMessage;
 import com.aa.dexrt.api.RTWelcomeMessage;
-import com.aa.dexrt.api.SystemTaskMessage;
+import com.aa.dexrt.api.RTSystemTaskMessage;
 import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
@@ -101,7 +101,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) {
         try {
             healthMonitor.getActiveSessions().incrementAndGet();
-            session.sendMessage(RTServerUtil.toTextMessage(new RTWelcomeMessage()));
+            session.sendMessage(RTServerUtil.toTextMessage(RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0")));
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);
         }
@@ -141,7 +141,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             try {
                 switch (operationRequestType) {
                     case PING:
-                        session.sendMessage(RTServerUtil.toTextMessage(new SystemTaskMessage("pong")));
+                        session.sendMessage(RTServerUtil.toTextMessage(new RTSystemTaskMessage("pong")));
                         break;
                     default:
                         responseWithError(session, String.format("Unknown operation '%s' in request'", clientRequestVO.getOperation()));

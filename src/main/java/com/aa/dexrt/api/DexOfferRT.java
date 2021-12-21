@@ -4,28 +4,30 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Getter
-@AllArgsConstructor
 @Builder
+@AllArgsConstructor
+@NoArgsConstructor
+@ToString(exclude = "messageType")
 public class DexOfferRT implements RTMessage {
-    public static final String QUOTE_MESSAGE_TYPE = "quote";
 
-    @JsonProperty("messageType")
-    private final String messageType = QUOTE_MESSAGE_TYPE;
+    private String messageType;
 
     @JsonProperty(value = "pair")
-    private final String pair;
+    private String pair;
 
     @JsonProperty(value = "bid")
-    private final Double bid;
+    private Double bid;
 
     @JsonProperty(value = "ask")
-    private final Double ask;
+    private Double ask;
 
     @JsonProperty(value = "amount")
-    private final double amount;
+    private double amount;
 
     @JsonProperty(value = "time")
-    private final long time;
+    private long time;
 }
