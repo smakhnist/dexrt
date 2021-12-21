@@ -11,10 +11,8 @@ import lombok.ToString;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@ToString(exclude = "messageType")
-public class DexOfferRT implements RTMessage {
-
-    private String messageType;
+@ToString
+public class DexOfferRT extends RTMessage {
 
     @JsonProperty(value = "pair")
     private String pair;

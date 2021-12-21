@@ -8,9 +8,7 @@ import lombok.ToString;
 @Getter
 @NoArgsConstructor
 @ToString
-public class RTErrorMessage implements RTMessage {
-
-    private String messageType;
+public class RTErrorMessage extends RTMessage {
 
     @JsonProperty(value = "message")
     private String errorMessage;

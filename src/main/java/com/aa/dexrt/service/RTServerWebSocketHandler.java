@@ -101,7 +101,8 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) {
         try {
             healthMonitor.getActiveSessions().incrementAndGet();
-            session.sendMessage(RTServerUtil.toTextMessage(RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0")));
+            RTWelcomeMessage welcomeMessage = RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0").build();
+            session.sendMessage(RTServerUtil.toTextMessage(welcomeMessage));
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);
         }

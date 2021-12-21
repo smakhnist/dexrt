@@ -12,9 +12,7 @@ import lombok.ToString;
 @NoArgsConstructor
 @Builder
 @ToString
-public class RTWelcomeMessage implements RTMessage {
-    private String messageType;
-
+public class RTWelcomeMessage extends RTMessage {
     @JsonProperty("info")
     private String welcomeInfo;
 

@@ -7,8 +7,7 @@ import lombok.ToString;
 @Getter
 @NoArgsConstructor
 @ToString
-public class RTSystemTaskMessage implements RTMessage {
-    private String messageType;
+public class RTSystemTaskMessage extends RTMessage {
 
     private String message;
 

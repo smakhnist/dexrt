@@ -1,5 +1,6 @@
 package com.aa.dexrt.api;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
@@ -12,6 +13,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
         @JsonSubTypes.Type(value = RTWelcomeMessage.class, name = "welcome"),
         @JsonSubTypes.Type(value = RTSystemTaskMessage.class, name = "system")
 })
-public interface RTMessage {
-    String getMessageType();
+public abstract class RTMessage {
+    @JsonProperty
+    private String messageType;
 }
