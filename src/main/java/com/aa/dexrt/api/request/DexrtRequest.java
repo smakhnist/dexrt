@@ -12,13 +12,13 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class ClientRequestVO {
+public class DexrtRequest {
     @JsonProperty(value = "operation", required = true)
     private String operation; // "subscribe_ask" / "subscribe_bid" / "ping"
 
     @JsonProperty(value = "instruments", required = true)
     private List<InstrumentRequest> instruments;
 
-    @JsonProperty(value = "requestId")
-    private Long clientRequestId; // todo later
+    @JsonProperty(value = "clientTokenId")
+    private String clientTokenId; // todo later
 }

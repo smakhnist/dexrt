@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import com.aa.dexrt.api.ConnectionResponseVO;
-import com.aa.dexrt.api.RTErrorResponseVO;
+import com.aa.dexrt.api.RTWelcomeMessage;
+import com.aa.dexrt.api.RTErrorMessage;
 import com.aa.dexrt.api.SystemTaskMessage;
-import com.aa.dexrt.api.request.ClientRequestVO;
+import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
 import com.aa.dexrt.domain.SubscriptionItem;
@@ -38,7 +38,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void handleTextMessage(WebSocketSession session, TextMessage message) {
-        ClientRequestVO requestVO = getRequest(session, message);
+        DexrtRequest requestVO = getRequest(session, message);
         if (requestVO == null) {
             return;
         }
@@ -63,7 +63,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleSubscribeOperation(WebSocketSession session, ClientRequestVO requestVO, OperationRequestType operationRequestType) {
+    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO, OperationRequestType operationRequestType) {
         boolean isAskRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_ASK, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
         boolean isBidRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_BID, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
 
@@ -101,16 +101,16 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) {
         try {
             healthMonitor.getActiveSessions().incrementAndGet();
-            session.sendMessage(RTServerUtil.toTextMessage(new ConnectionResponseVO()));
+            session.sendMessage(RTServerUtil.toTextMessage(new RTWelcomeMessage()));
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);
         }
     }
 
-    private ClientRequestVO getRequest(WebSocketSession session, TextMessage message) {
-        ClientRequestVO result = null;
+    private DexrtRequest getRequest(WebSocketSession session, TextMessage message) {
+        DexrtRequest result = null;
         try {
-            result = OBJECT_MAPPER.readValue(message.getPayload(), ClientRequestVO.class);
+            result = OBJECT_MAPPER.readValue(message.getPayload(), DexrtRequest.class);
         } catch (IOException e) {
             responseWithError(session, String.format("illegal request: %s", message.getPayload()));
         }
@@ -119,18 +119,18 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
     private void responseWithError(WebSocketSession session, String errorMessage) {
         try {
-            session.sendMessage(RTServerUtil.toTextMessage(new RTErrorResponseVO(errorMessage)));
+            session.sendMessage(RTServerUtil.toTextMessage(new RTErrorMessage(errorMessage)));
         } catch (IOException ioe) {
             log.warn("Error sending problem response to client '{}'", errorMessage);
         }
     }
 
     private class SystemTask implements Runnable {
-        private final ClientRequestVO clientRequestVO;
+        private final DexrtRequest clientRequestVO;
         private final OperationRequestType operationRequestType;
         private final WebSocketSession session;
 
-        public SystemTask(ClientRequestVO clientRequestVO, OperationRequestType operationRequestType, WebSocketSession session) {
+        public SystemTask(DexrtRequest clientRequestVO, OperationRequestType operationRequestType, WebSocketSession session) {
             this.clientRequestVO = clientRequestVO;
             this.operationRequestType = operationRequestType;
             this.session = session;

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 
-import com.aa.dexrt.api.request.ClientRequestVO;
+import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.util.RTServerUtil;
 import org.springframework.web.socket.WebSocketSession;
@@ -40,7 +40,7 @@ public class RTClientIntTestMain {
 
 //        session.sendMessage(RTServerUtil.toTextMessage(ClientRequestVO.builder().operation("ping").build()));
 
-        ClientRequestVO subscribeRequest = ClientRequestVO.builder()
+        DexrtRequest subscribeRequest = DexrtRequest.builder()
                 .operation("subscribeBidAsk")
                 .instruments(buildInstrumentRequestList())
                 .build();
