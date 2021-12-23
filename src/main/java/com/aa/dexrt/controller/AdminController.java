@@ -1,13 +1,22 @@
 package com.aa.dexrt.controller;
 
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Map;
+
 import com.aa.dexrt.controller.dto.HealthMonitorDto;
 import com.aa.dexrt.controller.mapper.DtoMapper;
 import com.aa.dexrt.service.HealthMonitor;
+import com.aa.dexrt.spring.BuildPropertiesAware;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.info.BuildProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import static java.util.Objects.requireNonNullElse;
 
 @RestController()
 @RequestMapping("/dexrt")
@@ -15,6 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
     private final DtoMapper dtoMapper;
     private final HealthMonitor healthMonitor;
+    private final BuildPropertiesAware buildPropertiesAware;
+    private final Environment environment;
+    private final Date APPLICATION_START_DATE = new Date();
 
     @GetMapping("/health")
     public HealthMonitorDto getHealth() {
@@ -24,6 +36,18 @@ public class AdminController {
     @PostMapping("/reset-health")
     public HealthMonitorDto resetHealth() {
         return dtoMapper.toDto(healthMonitor.reset());
+    }
+
+    @GetMapping("/build-info")
+    public Map<String, Object> getBuildInfo() {
+        BuildProperties buildProperties = buildPropertiesAware.getBuildProperties();
+        return Map.of(
+                "started-date", APPLICATION_START_DATE,
+                "spring.profiles.active", Arrays.toString(environment.getActiveProfiles()),
+                "version", requireNonNullElse(buildProperties.getVersion(), "undefined"),
+                "buildNumber", requireNonNullElse(buildProperties.get("buildNumber"), "undefined"),
+                "branchName", requireNonNullElse(buildProperties.get("branchName"), "undefined")
+        );
     }
 
     @GetMapping("/echo")
