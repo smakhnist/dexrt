@@ -5,6 +5,7 @@ import com.aa.dexrt.controller.mapper.DtoMapper;
 import com.aa.dexrt.service.HealthMonitor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,6 +19,11 @@ public class AdminController {
     @GetMapping("/health")
     public HealthMonitorDto getHealth() {
         return dtoMapper.toDto(healthMonitor);
+    }
+
+    @PostMapping("/reset-health")
+    public HealthMonitorDto resetHealth() {
+        return dtoMapper.toDto(healthMonitor.reset());
     }
 
     @GetMapping("/echo")

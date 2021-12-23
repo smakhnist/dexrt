@@ -24,4 +24,18 @@ public class HealthMonitor {
     private final AtomicInteger activeSessions = new AtomicInteger();
     @Setter
     private int subscriptionItems;
+
+    public HealthMonitor reset() {
+        currentDexPriceAPICallTime.set(0);
+        maxDexPriceAPICallTime.set(0);
+        avgDexPriceAPICallTime.reset();
+
+        maxFullIterationTime.set(0);
+        currentFullIterationTime.set(0);
+        avgFullIterationTime.reset();
+
+        errorResponseAmount.set(0);
+        // do not reset activeSessions
+        return this;
+    }
 }
