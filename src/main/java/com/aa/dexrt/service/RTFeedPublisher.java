@@ -92,6 +92,10 @@ public class RTFeedPublisher {
                         @Override
                         public void run() {
                             try {
+                                long currentConcurrentCallsAmount = healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
+                                healthMonitor.getMaxConcurrentCallsAmount().accumulateAndGet(currentConcurrentCallsAmount, Math::max);
+                                healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
+
                                 StopWatch singleCallStopWatch = new StopWatch();
                                 DexPriceResponse dexPriceResponse =
                                         dexPriceCallerService.call(activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrencyTokenId(),
@@ -117,6 +121,7 @@ public class RTFeedPublisher {
                                 log.error("Error calling dexPriceCallerService", e);
                                 // todo better kafka log
                             } finally {
+                                healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
                                 countDownLatch.countDown();
                             }
                         }

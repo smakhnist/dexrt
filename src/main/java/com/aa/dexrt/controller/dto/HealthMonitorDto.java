@@ -10,6 +10,10 @@ import lombok.Setter;
 @Getter
 @Setter
 public class HealthMonitorDto {
+    private long currentConcurrentCallsAmount;
+    private long maxConcurrentCallsAmount;
+    private double avgConcurrentCallsAmount;
+
     private long currentDexPriceAPICallTime;
     private long maxDexPriceAPICallTime;
     private double avgDexPriceAPICallTime;

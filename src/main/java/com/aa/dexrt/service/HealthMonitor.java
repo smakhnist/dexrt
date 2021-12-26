@@ -11,6 +11,10 @@ import org.springframework.stereotype.Component;
 @Component
 @Getter
 public class HealthMonitor {
+    private final AtomicLong currentConcurrentCallsAmount = new AtomicLong();
+    private final AtomicLong maxConcurrentCallsAmount = new AtomicLong();
+    private final AtomicAverage avgConcurrentCallsAmount = new AtomicAverage();
+
     private final AtomicLong currentDexPriceAPICallTime = new AtomicLong();
     private final AtomicLong maxDexPriceAPICallTime = new AtomicLong();
     private final AtomicAverage avgDexPriceAPICallTime = new AtomicAverage();
@@ -26,6 +30,10 @@ public class HealthMonitor {
     private int subscriptionItems;
 
     public HealthMonitor reset() {
+        currentConcurrentCallsAmount.set(0);
+        maxConcurrentCallsAmount.set(0);
+        avgConcurrentCallsAmount.reset();
+
         currentDexPriceAPICallTime.set(0);
         maxDexPriceAPICallTime.set(0);
         avgDexPriceAPICallTime.reset();

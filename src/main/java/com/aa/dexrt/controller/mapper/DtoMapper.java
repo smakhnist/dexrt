@@ -9,6 +9,10 @@ public class DtoMapper {
 
     public HealthMonitorDto toDto(HealthMonitor healthMonitor){
         HealthMonitorDto healthMonitorDto = new HealthMonitorDto();
+        // concurrent calls amount statistics
+        healthMonitorDto.setAvgConcurrentCallsAmount(healthMonitor.getAvgConcurrentCallsAmount().get());
+        healthMonitorDto.setMaxConcurrentCallsAmount(healthMonitor.getMaxConcurrentCallsAmount().get());
+        healthMonitorDto.setCurrentConcurrentCallsAmount(healthMonitor.getCurrentConcurrentCallsAmount().get());
 
         // individual call time stats
         healthMonitorDto.setAvgDexPriceAPICallTime(healthMonitor.getAvgDexPriceAPICallTime().get());
