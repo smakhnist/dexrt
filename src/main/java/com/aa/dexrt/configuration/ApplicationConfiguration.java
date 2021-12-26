@@ -18,9 +18,9 @@ import org.springframework.web.client.RestTemplate;
 @Configuration
 @PropertySource(value = {"classpath:application-common.properties"})
 public class ApplicationConfiguration {
-    @Value("${max.connections}")
+    @Value("${httpClient.maxConnections}")
     private int maxConnections;
-    @Value("${max.connections.per.route}")
+    @Value("${httpClient.maxConnectionsPerRoute}")
     private int maxConnectionPerRoute;
 
     @Bean

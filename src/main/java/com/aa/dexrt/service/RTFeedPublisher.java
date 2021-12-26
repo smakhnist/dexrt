@@ -28,6 +28,7 @@ import com.aa.dexrt.util.ThreadUtil;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
@@ -36,6 +37,9 @@ import org.springframework.web.socket.WebSocketSession;
 @Component
 @RequiredArgsConstructor
 public class RTFeedPublisher {
+    @Value("${httpClient.maxConnectionsPerRoute}")
+    private int MAX_CONNECTION_PER_ROUTE;
+
     private final DexPriceCallerService dexPriceCallerService;
     private final HealthMonitor healthMonitor;
 
@@ -43,22 +47,24 @@ public class RTFeedPublisher {
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
     private final Map<String, Boolean> sessionIdToBothBidAskFlag = new HashMap<>();
 
-    private final ExecutorService dexPriceCallerPool = Executors.newCachedThreadPool();
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
+
+    private ExecutorService dexPriceCallerPool;
     @Getter
     private boolean isAlive;
 
     @PostConstruct
     private void postConstruct() {
+        dexPriceCallerPool = Executors.newFixedThreadPool(MAX_CONNECTION_PER_ROUTE);
         start();
     }
 
     private class EngineRunnable implements Runnable {
 
-        public static final int LOOP_ITERATION_MAX_TIME_SECONDS = 60;
+        private static final int LOOP_ITERATION_MAX_TIME_SECONDS = 60;
 
         @Override
         public void run() {
@@ -202,7 +208,7 @@ public class RTFeedPublisher {
             for (WebSocketSession session : webSocketSessions) {
                 try {
                     respondToSession(subscriptionItem, feedItem, session);
-                } catch (Exception e) { // yes any exception! (IllegalStateException might be thrown)
+                } catch (Exception e) {
                     log.error("Some exception raised: {}", e.getMessage());
                 }
             }
