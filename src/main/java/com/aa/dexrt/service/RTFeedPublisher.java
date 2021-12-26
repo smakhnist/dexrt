@@ -166,6 +166,7 @@ public class RTFeedPublisher {
             webSocketSessions.remove(session);
             if (webSocketSessions.isEmpty()){
                 sessionsMap.remove(subscriptionItem);
+                lastResponseCache.remove(subscriptionItem);
             }
         }
 
