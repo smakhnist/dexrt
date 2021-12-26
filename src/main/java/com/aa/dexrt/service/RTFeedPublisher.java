@@ -44,7 +44,7 @@ public class RTFeedPublisher {
 
     private final ExecutorService dexPriceCallerPool = Executors.newCachedThreadPool();
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
-    private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new HashMap<>();
+    private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
     private boolean isAlive;
@@ -233,6 +233,7 @@ public class RTFeedPublisher {
             }
         }
         sessionsMap.clear();
+        lastResponseCache.clear();
         sessionIdToItems.clear();
         sessionIdToBothBidAskFlag.clear();
     }
