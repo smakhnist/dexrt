@@ -25,6 +25,7 @@ import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.StopWatch;
 import com.aa.dexrt.util.ThreadUtil;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -47,11 +48,12 @@ public class RTFeedPublisher {
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
+    @Getter
     private boolean isAlive;
 
     @PostConstruct
     private void postConstruct() {
-        new Thread(new EngineRunnable()).start();
+        start();
     }
 
     private class EngineRunnable implements Runnable {
@@ -134,6 +136,17 @@ public class RTFeedPublisher {
                     healthMonitor.getAvgFullIterationTime().accumulateAngGet(iterationTime);
                 }
             }
+            // close all sessions on engine stop()
+            isAlive = false;
+            closeAllSessions();
+        }
+    }
+
+    public void start() {
+        if (!isRunning.get()) {
+            new Thread(new EngineRunnable()).start();
+        } else {
+            throw new UnsupportedOperationException("Dexrt engine is already running");
         }
     }
 
@@ -142,7 +155,7 @@ public class RTFeedPublisher {
     }
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session, boolean isBothBidAskRequest) {
-        if (isAlive) {
+        if (isRunning.get() && isAlive) { // do not accept new sessions if engine not running or isn't alive
             sessionIdToBothBidAskFlag.putIfAbsent(session.getId(), isBothBidAskRequest);
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
             for (SubscriptionItem item : items) {

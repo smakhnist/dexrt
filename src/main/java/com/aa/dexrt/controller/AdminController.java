@@ -7,7 +7,9 @@ import java.util.Map;
 import com.aa.dexrt.controller.dto.HealthMonitorDto;
 import com.aa.dexrt.controller.mapper.DtoMapper;
 import com.aa.dexrt.service.HealthMonitor;
+import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.spring.BuildPropertiesAware;
+import com.aa.dexrt.util.ThreadUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.core.env.Environment;
@@ -24,6 +26,7 @@ import static java.util.Objects.requireNonNullElse;
 public class AdminController {
     private final DtoMapper dtoMapper;
     private final HealthMonitor healthMonitor;
+    private final RTFeedPublisher rtFeedPublisher;
     private final BuildPropertiesAware buildPropertiesAware;
     private final Environment environment;
     private final Date APPLICATION_START_DATE = new Date();
@@ -36,6 +39,25 @@ public class AdminController {
     @PostMapping("/reset-health")
     public HealthMonitorDto resetHealth() {
         return dtoMapper.toDto(healthMonitor.reset());
+    }
+
+    @GetMapping("/is-alive")
+    public boolean isAlive() {
+        return rtFeedPublisher.isAlive();
+    }
+
+    @PostMapping("/stop")
+    public String stop() {
+        rtFeedPublisher.stop();
+        return "Stop executed";
+    }
+
+    @PostMapping("/restart")
+    public String restart() {
+        rtFeedPublisher.stop();
+        ThreadUtil.safeSleep(1000); // may be sleep a second
+        rtFeedPublisher.start();
+        return "Restarted";
     }
 
     @GetMapping("/build-info")
