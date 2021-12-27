@@ -19,17 +19,26 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.api.DexOfferRT;
+import com.aa.dexrt.component.RestCaller;
 import com.aa.dexrt.domain.DexPriceResponse;
 import com.aa.dexrt.domain.SubscriptionItem;
 import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
+import com.aa.dexrt.spring.property.ReloadableValue;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.StopWatch;
 import com.aa.dexrt.util.ThreadUtil;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.apache.http.client.config.CookieSpecs;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
+import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -37,9 +46,10 @@ import org.springframework.web.socket.WebSocketSession;
 @Component
 @RequiredArgsConstructor
 public class RTFeedPublisher {
-    @Value("${httpClient.maxConnectionsPerRoute}")
+    @ReloadableValue("${httpClient.maxConnectionsPerRoute}")
     private int MAX_CONNECTION_PER_ROUTE;
 
+    private final RestTemplateBuilder restTemplateBuilder;
     private final DexPriceCallerService dexPriceCallerService;
     private final HealthMonitor healthMonitor;
 
@@ -51,14 +61,17 @@ public class RTFeedPublisher {
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
-
+    private RestCaller nodeSelectorRestCaller;
     private ExecutorService dexPriceCallerPool;
+    private RestCaller dexPriceResCaller;
+    private int prevPoolSize = -1;
+
     @Getter
     private boolean isAlive;
 
     @PostConstruct
     private void postConstruct() {
-        dexPriceCallerPool = Executors.newFixedThreadPool(MAX_CONNECTION_PER_ROUTE);
+        nodeSelectorRestCaller = new RestCaller(restTemplateBuilder.build());
         start();
     }
 
@@ -75,7 +88,7 @@ public class RTFeedPublisher {
 
                 String activeNodeEndpoint;
                 try {
-                    activeNodeEndpoint = dexPriceCallerService.getActiveNodeEndpoint();
+                    activeNodeEndpoint = dexPriceCallerService.getActiveNodeEndpoint(nodeSelectorRestCaller);
                     isAlive = true;
                     findActiveNodeAttempt = 0;
                 } catch (BlockchainNodesNotResponding e) {
@@ -89,53 +102,19 @@ public class RTFeedPublisher {
                     continue;
                 }
 
-                // yes we need a new collection instance as map is mutable while we use CountDownLatch
-                List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
-                CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
-                for (SubscriptionItem subscriptionItem : subscriptionItems) {
-                    dexPriceCallerPool.execute(new Runnable() {
-                        @Override
-                        public void run() {
-                            try {
-                                long currentConcurrentCallsAmount = healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
-                                healthMonitor.getMaxConcurrentCallsAmount().accumulateAndGet(currentConcurrentCallsAmount, Math::max);
-                                healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
-
-                                StopWatch singleCallStopWatch = new StopWatch();
-                                DexPriceResponse dexPriceResponse =
-                                        dexPriceCallerService.call(activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrencyTokenId(),
-                                                subscriptionItem.getAmount(), subscriptionItem.isAsk(), subscriptionItem.getDexTokenId());
-                                long singleCallTime = singleCallStopWatch.stop();
-                                healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
-                                healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
-                                healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
-
-                                if ("0".equals(dexPriceResponse.getError())) {
-                                    double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getPrice).orElse(Double.NaN);
-                                    if (!Objects.equals(prevPrice, dexPriceResponse.getPrice())) { // if price has updated
-                                        onNewFeedUpdate(subscriptionItem, dexPriceResponse);
-                                    }
-                                    lastResponseCache.put(subscriptionItem, dexPriceResponse);
-                                } else {
-                                    healthMonitor.getErrorResponseAmount().incrementAndGet();
-                                    log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), dexPriceResponse);
-                                    // todo better kafka log
-                                }
-                            } catch (Exception e){
-                                healthMonitor.getErrorResponseAmount().incrementAndGet();
-                                log.error("Error calling dexPriceCallerService", e);
-                                // todo better kafka log
-                            } finally {
-                                healthMonitor.getCurrentConcurrentCallsAmount().decrementAndGet();
-                                countDownLatch.countDown();
-                            }
-                        }
-                    });
+                if (MAX_CONNECTION_PER_ROUTE != prevPoolSize) {
+                    if (dexPriceCallerPool != null) {
+                        dexPriceCallerPool.shutdown(); // shutdown prev thread pool
+                    }
+                    dexPriceCallerPool = Executors.newFixedThreadPool(MAX_CONNECTION_PER_ROUTE);
+                    dexPriceResCaller = new RestCaller(buildDexPriceCallerRestTemplate(restTemplateBuilder, MAX_CONNECTION_PER_ROUTE));
+                    prevPoolSize = MAX_CONNECTION_PER_ROUTE;
                 }
+                CountDownLatch countDownLatch = iterate(activeNodeEndpoint);
 
                 try {
                     if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)){
-                        log.error("!!! For some reason iteration takes more than {} seconds", LOOP_ITERATION_MAX_TIME_SECONDS);
+                        log.error("!!! For some reason iteration takes more than {} seconds. Remains {} uncompleted calls", LOOP_ITERATION_MAX_TIME_SECONDS, countDownLatch.getCount());
                     }
                 } catch (InterruptedException e) {
                     log.error("InterruptedException", e);
@@ -149,6 +128,53 @@ public class RTFeedPublisher {
             // close all sessions on engine stop()
             isAlive = false;
             closeAllSessions();
+        }
+
+        private CountDownLatch iterate(String activeNodeEndpoint) {
+            // yes we need a new collection instance as map is mutable while we use CountDownLatch
+            List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
+            CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
+            for (SubscriptionItem subscriptionItem : subscriptionItems) {
+                dexPriceCallerPool.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            long currentConcurrentCallsAmount = healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
+                            healthMonitor.getMaxConcurrentCallsAmount().accumulateAndGet(currentConcurrentCallsAmount, Math::max);
+                            healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
+
+                            StopWatch singleCallStopWatch = new StopWatch();
+                            DexPriceResponse dexPriceResponse =
+                                    dexPriceCallerService.call(dexPriceResCaller, activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrencyTokenId(),
+                                            subscriptionItem.getAmount(), subscriptionItem.isAsk(), subscriptionItem.getDexTokenId());
+                            long singleCallTime = singleCallStopWatch.stop();
+                            healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
+                            healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
+                            healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
+
+                            if ("0".equals(dexPriceResponse.getError())) {
+                                double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getPrice).orElse(Double.NaN);
+                                if (!Objects.equals(prevPrice, dexPriceResponse.getPrice())) { // if price has updated
+                                    onNewFeedUpdate(subscriptionItem, dexPriceResponse);
+                                }
+                                lastResponseCache.put(subscriptionItem, dexPriceResponse);
+                            } else {
+                                healthMonitor.getErrorResponseAmount().incrementAndGet();
+                                log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), dexPriceResponse);
+                                // todo better kafka log
+                            }
+                        } catch (Exception e){
+                            healthMonitor.getErrorResponseAmount().incrementAndGet();
+                            log.error("Error calling dexPriceCallerService", e);
+                            // todo better kafka log
+                        } finally {
+                            healthMonitor.getCurrentConcurrentCallsAmount().decrementAndGet();
+                            countDownLatch.countDown();
+                        }
+                    }
+                });
+            }
+            return countDownLatch;
         }
     }
 
@@ -201,6 +227,30 @@ public class RTFeedPublisher {
         return RTFeedPublisherStats.builder()
                 .activeSessions(sessionIdToItems.size())
                 .subscriptionItems(sessionsMap.size())
+                .build();
+    }
+
+    public RestTemplate buildDexPriceCallerRestTemplate(RestTemplateBuilder restTemplateBuilder, int poolSize) {
+        RequestConfig requestConfig = RequestConfig.custom()
+                .setCookieSpec(CookieSpecs.STANDARD)
+                .setConnectTimeout(2000)
+                .setConnectionRequestTimeout(2000)
+                .setSocketTimeout(2000)
+                .build();
+
+        PoolingHttpClientConnectionManager poolingConnectionManager = new PoolingHttpClientConnectionManager();
+        poolingConnectionManager.setMaxTotal(poolSize + 1); // who knows, lets +1.
+        poolingConnectionManager.setDefaultMaxPerRoute(poolSize);
+
+        CloseableHttpClient httpClient = HttpClients.custom()
+                .setDefaultRequestConfig(requestConfig)
+                .setConnectionManager(poolingConnectionManager)
+                .build();
+
+        HttpComponentsClientHttpRequestFactory clientHttpRequestFactory = new HttpComponentsClientHttpRequestFactory();
+        clientHttpRequestFactory.setHttpClient(httpClient);
+        return restTemplateBuilder
+                .requestFactory(() -> clientHttpRequestFactory)
                 .build();
     }
 

@@ -5,22 +5,22 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@Component
-@RequiredArgsConstructor
-public class RestCallerService {
+public class RestCaller {
     private final RestTemplate restTemplate;
+
+    public RestCaller(RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
+    }
 
     public <T> ResponseEntity<T> callForEntity(String url, HttpMethod httpMethod, HttpHeaders headers, Map<String, Object> parameters, Class<T> responseClass) {
         ResponseEntity<T> response;
