@@ -33,12 +33,12 @@ public class AdminController {
 
     @GetMapping("/health")
     public HealthMonitorDto getHealth() {
-        return dtoMapper.toDto(healthMonitor);
+        return dtoMapper.toDto(healthMonitor, rtFeedPublisher.getRTFeedPublisherStats());
     }
 
     @PostMapping("/reset-health")
     public HealthMonitorDto resetHealth() {
-        return dtoMapper.toDto(healthMonitor.reset());
+        return dtoMapper.toDto(healthMonitor.reset(), rtFeedPublisher.getRTFeedPublisherStats());
     }
 
     @GetMapping("/is-alive")

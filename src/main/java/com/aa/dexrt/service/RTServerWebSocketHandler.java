@@ -29,7 +29,6 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 @RequiredArgsConstructor
 public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final RTFeedPublisher publisher;
-    private final HealthMonitor healthMonitor;
 
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
 
@@ -91,7 +90,6 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         try {
             publisher.removeSession(session);
-            healthMonitor.getActiveSessions().decrementAndGet();
         } catch (Exception e) {
             log.error("Unexpected error on afterConnectionClosed(): {}", e.getMessage(), e);
         }
@@ -100,7 +98,6 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         try {
-            healthMonitor.getActiveSessions().incrementAndGet();
             RTWelcomeMessage welcomeMessage = RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0").build();
             session.sendMessage(RTServerUtil.toTextMessage(welcomeMessage));
         } catch (IOException e) {

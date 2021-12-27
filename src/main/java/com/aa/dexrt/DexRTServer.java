@@ -19,12 +19,9 @@ public class DexRTServer implements WebSocketConfigurer {
     @Autowired
     private RTFeedPublisher rtFeedPublisher;
 
-    @Autowired
-    private HealthMonitor healthMonitor;
-
     @Bean
     RTServerWebSocketHandler handler(){
-        return new RTServerWebSocketHandler(rtFeedPublisher, healthMonitor);
+        return new RTServerWebSocketHandler(rtFeedPublisher);
     }
 
     @Override

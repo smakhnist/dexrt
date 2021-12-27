@@ -91,7 +91,6 @@ public class RTFeedPublisher {
 
                 // yes we need a new collection instance as map is mutable while we use CountDownLatch
                 List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
-                healthMonitor.setSubscriptionItems(subscriptionItems.size());
                 CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
                 for (SubscriptionItem subscriptionItem : subscriptionItems) {
                     dexPriceCallerPool.execute(new Runnable() {
@@ -196,6 +195,13 @@ public class RTFeedPublisher {
 
         sessionIdToItems.remove(session.getId());
         sessionIdToBothBidAskFlag.remove(session.getId());
+    }
+
+    public RTFeedPublisherStats getRTFeedPublisherStats() {
+        return RTFeedPublisherStats.builder()
+                .activeSessions(sessionIdToItems.size())
+                .subscriptionItems(sessionsMap.size())
+                .build();
     }
 
     private void onNewFeedUpdate(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse) {

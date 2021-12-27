@@ -1,11 +1,9 @@
 package com.aa.dexrt.service;
 
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.aa.dexrt.util.AtomicAverage;
 import lombok.Getter;
-import lombok.Setter;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -25,10 +23,6 @@ public class HealthMonitor {
 
     private final AtomicLong errorResponseAmount = new AtomicLong();
 
-    private final AtomicInteger activeSessions = new AtomicInteger();
-    @Setter
-    private int subscriptionItems;
-
     public HealthMonitor reset() {
         currentConcurrentCallsAmount.set(0);
         maxConcurrentCallsAmount.set(0);
@@ -43,7 +37,6 @@ public class HealthMonitor {
         avgFullIterationTime.reset();
 
         errorResponseAmount.set(0);
-        // do not reset activeSessions
         return this;
     }
 }
