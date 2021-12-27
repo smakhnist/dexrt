@@ -127,7 +127,7 @@ public class RTFeedPublisher {
                                 log.error("Error calling dexPriceCallerService", e);
                                 // todo better kafka log
                             } finally {
-                                healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
+                                healthMonitor.getCurrentConcurrentCallsAmount().decrementAndGet();
                                 countDownLatch.countDown();
                             }
                         }
