@@ -52,6 +52,15 @@ public class AdminController {
         return "Stop executed";
     }
 
+    @PostMapping("/stop-optimization")
+    public String stopOptimization() {
+        if (rtFeedPublisher.stopActiveOptimization()){
+            return "Stop optimization executed";
+        } else {
+            return "There is no running pool optimization process";
+        }
+    }
+
     @PostMapping("/restart")
     public String restart() {
         rtFeedPublisher.stop();
