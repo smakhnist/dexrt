@@ -6,14 +6,14 @@ import lombok.AllArgsConstructor;
 
 public class AtomicAverage {
     @AllArgsConstructor
-    private static class AvgObject{
+    private static class AvgObject {
         double avg;
         int n;
     }
 
     private final AtomicReference<AvgObject> avgObject = new AtomicReference<>(new AvgObject(0.0, 0));
 
-    public double accumulateAngGet(double d){
+    public double accumulateAngGet(double d) {
         return avgObject.accumulateAndGet(null, (avgObject, avgObject2) -> {
             avgObject.avg = avgObject.n / (avgObject.n + 1.0) * avgObject.avg + d / (avgObject.n + 1);
             avgObject.n = avgObject.n + 1;
@@ -25,7 +25,7 @@ public class AtomicAverage {
         return avgObject.get().avg;
     }
 
-    public void reset(){
+    public void reset() {
         avgObject.set(new AvgObject(0.0, 0));
     }
 }

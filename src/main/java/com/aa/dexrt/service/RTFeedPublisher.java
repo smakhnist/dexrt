@@ -110,11 +110,15 @@ public class RTFeedPublisher {
                     dexPriceResCaller = new RestCaller(buildDexPriceCallerRestTemplate(restTemplateBuilder, MAX_CONNECTION_PER_ROUTE));
                     prevPoolSize = MAX_CONNECTION_PER_ROUTE;
                 }
-                CountDownLatch countDownLatch = iterate(activeNodeEndpoint);
+                // yes we need a new collection instance as map is mutable while we use CountDownLatch
+                List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
+                CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
+                iterate(activeNodeEndpoint, subscriptionItems, countDownLatch);
 
                 try {
-                    if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)){
-                        log.error("!!! For some reason iteration takes more than {} seconds. Remains {} uncompleted calls", LOOP_ITERATION_MAX_TIME_SECONDS, countDownLatch.getCount());
+                    if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)) {
+                        log.error("!!! For some reason iteration takes more than {} seconds. Remains {} uncompleted calls", LOOP_ITERATION_MAX_TIME_SECONDS,
+                                countDownLatch.getCount());
                     }
                 } catch (InterruptedException e) {
                     log.error("InterruptedException", e);
@@ -130,51 +134,45 @@ public class RTFeedPublisher {
             closeAllSessions();
         }
 
-        private CountDownLatch iterate(String activeNodeEndpoint) {
-            // yes we need a new collection instance as map is mutable while we use CountDownLatch
-            List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
-            CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
+        private void iterate(String activeNodeEndpoint, List<SubscriptionItem> subscriptionItems, CountDownLatch countDownLatch) {
             for (SubscriptionItem subscriptionItem : subscriptionItems) {
-                dexPriceCallerPool.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            long currentConcurrentCallsAmount = healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
-                            healthMonitor.getMaxConcurrentCallsAmount().accumulateAndGet(currentConcurrentCallsAmount, Math::max);
-                            healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
+                dexPriceCallerPool.execute(() -> {
+                    try {
+                        long currentConcurrentCallsAmount = healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
+                        healthMonitor.getMaxConcurrentCallsAmount().accumulateAndGet(currentConcurrentCallsAmount, Math::max);
+                        healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
 
-                            StopWatch singleCallStopWatch = new StopWatch();
-                            DexPriceResponse dexPriceResponse =
-                                    dexPriceCallerService.call(dexPriceResCaller, activeNodeEndpoint, subscriptionItem.getTokenId(), subscriptionItem.getQuoteCurrencyTokenId(),
-                                            subscriptionItem.getAmount(), subscriptionItem.isAsk(), subscriptionItem.getDexTokenId());
-                            long singleCallTime = singleCallStopWatch.stop();
-                            healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
-                            healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
-                            healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
+                        StopWatch singleCallStopWatch = new StopWatch();
+                        DexPriceResponse dexPriceResponse =
+                                dexPriceCallerService.call(dexPriceResCaller, activeNodeEndpoint, subscriptionItem.getTokenId(),
+                                        subscriptionItem.getQuoteCurrencyTokenId(),
+                                        subscriptionItem.getAmount(), subscriptionItem.isAsk(), subscriptionItem.getDexTokenId());
+                        long singleCallTime = singleCallStopWatch.stop();
+                        healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
+                        healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
+                        healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
 
-                            if ("0".equals(dexPriceResponse.getError())) {
-                                double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getPrice).orElse(Double.NaN);
-                                if (!Objects.equals(prevPrice, dexPriceResponse.getPrice())) { // if price has updated
-                                    onNewFeedUpdate(subscriptionItem, dexPriceResponse);
-                                }
-                                lastResponseCache.put(subscriptionItem, dexPriceResponse);
-                            } else {
-                                healthMonitor.getErrorResponseAmount().incrementAndGet();
-                                log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), dexPriceResponse);
-                                // todo better kafka log
+                        if ("0".equals(dexPriceResponse.getError())) {
+                            double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getPrice).orElse(Double.NaN);
+                            if (!Objects.equals(prevPrice, dexPriceResponse.getPrice())) { // if price has updated
+                                onNewFeedUpdate(subscriptionItem, dexPriceResponse);
                             }
-                        } catch (Exception e){
+                            lastResponseCache.put(subscriptionItem, dexPriceResponse);
+                        } else {
                             healthMonitor.getErrorResponseAmount().incrementAndGet();
-                            log.error("Error calling dexPriceCallerService", e);
+                            log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), dexPriceResponse);
                             // todo better kafka log
-                        } finally {
-                            healthMonitor.getCurrentConcurrentCallsAmount().decrementAndGet();
-                            countDownLatch.countDown();
                         }
+                    } catch (Exception e) {
+                        healthMonitor.getErrorResponseAmount().incrementAndGet();
+                        log.error("Error calling dexPriceCallerService", e);
+                        // todo better kafka log
+                    } finally {
+                        healthMonitor.getCurrentConcurrentCallsAmount().decrementAndGet();
+                        countDownLatch.countDown();
                     }
                 });
             }
-            return countDownLatch;
         }
     }
 
@@ -213,7 +211,7 @@ public class RTFeedPublisher {
         for (SubscriptionItem subscriptionItem : sessionIdToItems.getOrDefault(session.getId(), Collections.emptySet())) {
             Set<WebSocketSession> webSocketSessions = sessionsMap.get(subscriptionItem);
             webSocketSessions.remove(session);
-            if (webSocketSessions.isEmpty()){
+            if (webSocketSessions.isEmpty()) {
                 sessionsMap.remove(subscriptionItem);
                 lastResponseCache.remove(subscriptionItem);
             }
@@ -274,15 +272,15 @@ public class RTFeedPublisher {
     private void respondToSession(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse, WebSocketSession session) throws IOException {
         boolean isBothBidAsk = sessionIdToBothBidAskFlag.getOrDefault(session.getId(), false);
         Double lastOppositeDexPriceValue = null;
-        if (isBothBidAsk){
+        if (isBothBidAsk) {
             SubscriptionItem oppositeItem = SubscriptionItem.builder()
-                                                .amount(subscriptionItem.getAmount())
-                                                .pair(subscriptionItem.getPair())
-                                                .quoteCurrencyTokenId(subscriptionItem.getQuoteCurrencyTokenId())
-                                                .tokenId(subscriptionItem.getTokenId())
-                                                .isAsk(!subscriptionItem.isAsk())
-                                                .dexTokenId(subscriptionItem.getDexTokenId())
-                                                .build();
+                    .amount(subscriptionItem.getAmount())
+                    .pair(subscriptionItem.getPair())
+                    .quoteCurrencyTokenId(subscriptionItem.getQuoteCurrencyTokenId())
+                    .tokenId(subscriptionItem.getTokenId())
+                    .isAsk(!subscriptionItem.isAsk())
+                    .dexTokenId(subscriptionItem.getDexTokenId())
+                    .build();
             DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
             lastOppositeDexPriceValue = lastOppositeDexPriceResponse != null ? lastOppositeDexPriceResponse.getPrice() : null;
             if (lastOppositeDexPriceValue == null) { // for both bid / ask request we need to have bid and ask objects
@@ -302,7 +300,7 @@ public class RTFeedPublisher {
 
     private void closeAllSessions() {
         Set<WebSocketSession> allSessions = new HashSet<>();
-        for (Map.Entry<SubscriptionItem, Set<WebSocketSession>> entry: sessionsMap.entrySet()){
+        for (Map.Entry<SubscriptionItem, Set<WebSocketSession>> entry : sessionsMap.entrySet()) {
             allSessions.addAll(entry.getValue());
         }
         for (WebSocketSession session : allSessions) {

@@ -2,14 +2,13 @@ package com.aa.dexrt.controller.mapper;
 
 import com.aa.dexrt.controller.dto.HealthMonitorDto;
 import com.aa.dexrt.service.HealthMonitor;
-import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.service.RTFeedPublisherStats;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DtoMapper {
 
-    public HealthMonitorDto toDto(HealthMonitor healthMonitor, RTFeedPublisherStats rtFeedPublisherStats){
+    public HealthMonitorDto toDto(HealthMonitor healthMonitor, RTFeedPublisherStats rtFeedPublisherStats) {
         HealthMonitorDto healthMonitorDto = new HealthMonitorDto();
         // concurrent calls amount statistics
         healthMonitorDto.setAvgConcurrentCallsAmount(healthMonitor.getAvgConcurrentCallsAmount().get());

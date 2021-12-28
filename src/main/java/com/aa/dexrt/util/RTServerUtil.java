@@ -7,7 +7,7 @@ import org.springframework.web.socket.TextMessage;
 public class RTServerUtil {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    public static TextMessage toTextMessage(Object object){
+    public static TextMessage toTextMessage(Object object) {
         try {
             return new TextMessage(OBJECT_MAPPER.writeValueAsString(object));
         } catch (JsonProcessingException e) {

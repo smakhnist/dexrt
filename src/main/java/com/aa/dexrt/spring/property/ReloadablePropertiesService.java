@@ -41,7 +41,7 @@ public class ReloadablePropertiesService {
 
         Optional<Property> propertyOptional = propertyRepository.findOneByKey(key);
         Property property;
-        if (propertyOptional.isPresent()){
+        if (propertyOptional.isPresent()) {
             property = propertyOptional.get();
         } else {
             property = new Property();
