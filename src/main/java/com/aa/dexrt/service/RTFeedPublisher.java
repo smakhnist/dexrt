@@ -103,6 +103,7 @@ public class RTFeedPublisher {
                 }
 
                 if (MAX_CONNECTION_PER_ROUTE != prevPoolSize) {
+                    log.info("MAX_CONNECTION_PER_ROUTE has changed from {} to {}", prevPoolSize, MAX_CONNECTION_PER_ROUTE);
                     if (dexPriceCallerPool != null) {
                         dexPriceCallerPool.shutdown(); // shutdown prev thread pool
                     }

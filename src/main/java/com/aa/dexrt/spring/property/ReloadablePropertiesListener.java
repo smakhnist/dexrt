@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +15,6 @@ import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.core.env.Environment;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -21,7 +22,7 @@ import org.springframework.util.CollectionUtils;
 @RequiredArgsConstructor
 @Slf4j
 public class ReloadablePropertiesListener implements ApplicationContextAware {
-    private static final int RELOAD_DELAY = 10000;
+    private static final int RELOAD_DELAY_SECONDS = 10;
 
     private final PropertyRepository propertyRepository;
 
@@ -42,6 +43,13 @@ public class ReloadablePropertiesListener implements ApplicationContextAware {
             }
         }
         log.info("Reloadable properties has been initialized");
+
+        Executors.newScheduledThreadPool(1).scheduleWithFixedDelay(new Runnable() {
+            @Override
+            public void run() {
+                scheduled();
+            }
+        }, RELOAD_DELAY_SECONDS, RELOAD_DELAY_SECONDS, TimeUnit.SECONDS);
     }
 
     private List<ReloadableValueInfo> getReloadableValuesForBean(Object bean) {
@@ -61,7 +69,6 @@ public class ReloadablePropertiesListener implements ApplicationContextAware {
             if (annotationsByType.length > 0) {
                 String reloadableExpression = annotationsByType[0].value().trim(); // a single annotation declaration is acceptable. so getting [0]
                 boolean needCast = false;
-                ;
                 if (reloadableExpression.startsWith("#{") && reloadableExpression.endsWith("}")) {
                     reloadableExpression = reloadableExpression.substring(2, reloadableExpression.length() - 1); // cut value in #{ }
                     needCast = true;
@@ -78,7 +85,6 @@ public class ReloadablePropertiesListener implements ApplicationContextAware {
         return reloadableValueInfos;
     }
 
-    @Scheduled(fixedDelay = RELOAD_DELAY, initialDelay = RELOAD_DELAY)
     private void scheduled() {
         reloadablePropertiesHolder.beanToReloadableValuesMap.forEach(this::reloadProperties);
     }
