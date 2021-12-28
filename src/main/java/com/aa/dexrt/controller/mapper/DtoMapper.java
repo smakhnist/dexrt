@@ -26,6 +26,7 @@ public class DtoMapper {
         healthMonitorDto.setCurrentFullIterationTime(healthMonitor.getCurrentFullIterationTime().get());
 
         healthMonitorDto.setErrorResponseAmount(healthMonitor.getErrorResponseAmount().get());
+        healthMonitorDto.setCallExceptionAmount(healthMonitor.getCallExceptionAmount().get());
 
         healthMonitorDto.setActiveSessions(rtFeedPublisherStats.getActiveSessions());
         healthMonitorDto.setSubscriptionItems(rtFeedPublisherStats.getSubscriptionItems());

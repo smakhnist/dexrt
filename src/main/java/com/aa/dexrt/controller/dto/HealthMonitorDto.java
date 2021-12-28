@@ -23,6 +23,7 @@ public class HealthMonitorDto {
     private double avgFullIterationTime;
 
     private long errorResponseAmount;
+    private long callExceptionAmount;
 
     private int activeSessions;
     private int subscriptionItems;

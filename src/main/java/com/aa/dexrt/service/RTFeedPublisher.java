@@ -165,7 +165,7 @@ public class RTFeedPublisher {
                             // todo better kafka log
                         }
                     } catch (Exception e) {
-                        healthMonitor.getErrorResponseAmount().incrementAndGet();
+                        healthMonitor.getCallExceptionAmount().incrementAndGet();
                         log.error("Error calling dexPriceCallerService", e);
                         // todo better kafka log
                     } finally {
