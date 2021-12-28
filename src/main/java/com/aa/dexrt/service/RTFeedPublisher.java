@@ -239,10 +239,9 @@ public class RTFeedPublisher {
         }
 
         private void setOptimizationStatistics(PoolSizeOptimizationResult poolSizeOptimizationResult) {
-            LongStream longStream = poolSizeOptimizationResult.getExecutionTime().stream().mapToLong(Long::longValue);
-            poolSizeOptimizationResult.setMaxTime(longStream.max().orElse(0));
-            poolSizeOptimizationResult.setMinTime(longStream.min().orElse(0));
-            poolSizeOptimizationResult.setAverageTime((long)longStream.average().orElse(0.0));
+            poolSizeOptimizationResult.setMaxTime(poolSizeOptimizationResult.getExecutionTime().stream().mapToLong(Long::longValue).max().orElse(0));
+            poolSizeOptimizationResult.setMinTime(poolSizeOptimizationResult.getExecutionTime().stream().mapToLong(Long::longValue).min().orElse(0));
+            poolSizeOptimizationResult.setAverageTime((long)poolSizeOptimizationResult.getExecutionTime().stream().mapToLong(Long::longValue).average().orElse(0.0));
         }
     }
 

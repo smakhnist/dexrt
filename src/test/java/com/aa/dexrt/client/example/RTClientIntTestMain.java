@@ -34,7 +34,7 @@ public class RTClientIntTestMain {
     public static void main(String[] args) throws ExecutionException, InterruptedException, IOException {
         WebSocketClient wsClient = new StandardWebSocketClient();
 
-        CountDownLatch latch = new CountDownLatch(30);
+        CountDownLatch latch = new CountDownLatch(10000);
         SimpleClientWebSocketHandler handler = new SimpleClientWebSocketHandler(latch);
         WebSocketSession session = wsClient.doHandshake(handler, "ws://localhost:8081/realtime/v1").get();
 
