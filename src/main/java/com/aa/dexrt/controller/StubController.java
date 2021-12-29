@@ -1,6 +1,8 @@
 package com.aa.dexrt.controller;
 
 import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.util.ThreadUtil;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -12,6 +14,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/dexrt/stub")
 @Profile("local-stub")
 public class StubController {
+    @Value("${dex.service.stub.sleepPeriodMillis}")
+    private int sleepPeriodMillis;
+
     @GetMapping("/health-check")
     public String healthCheck() {
         return "true";
@@ -30,6 +35,7 @@ public class StubController {
     }
 
     private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount, String dexTokenId) {
+        ThreadUtil.safeSleep(sleepPeriodMillis);
         double price = System.currentTimeMillis() / 1000000000000.0;
         return DexPriceResponse.builder()
                 .price(price)

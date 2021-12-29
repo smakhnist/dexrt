@@ -19,9 +19,9 @@ public class InstrumentUtil {
         throw new IllegalArgumentException(String.format("Unsupported quote currency for pair %s", pair));
     }
 
-    public static Map<String, List<String>> buildQuoteCurrencyToPairsMap(Collection<String> pairs){
+    public static Map<String, List<String>> buildQuoteCurrencyToPairsMap(Collection<String> pairs) {
         Map<String, List<String>> map = new HashMap<>(SUPPORTED_QUOTE_CURRENCIES.size());
-        for (String pair : pairs){
+        for (String pair : pairs) {
             String quoteCurrency = getQuoteCurrency(pair);
             map.putIfAbsent(quoteCurrency, new ArrayList<>());
             map.get(quoteCurrency).add(pair);

@@ -22,6 +22,7 @@ public class HealthMonitor {
     private final AtomicAverage avgFullIterationTime = new AtomicAverage();
 
     private final AtomicLong errorResponseAmount = new AtomicLong();
+    private final AtomicLong callExceptionAmount = new AtomicLong();
 
     public HealthMonitor reset() {
         currentConcurrentCallsAmount.set(0);
@@ -37,6 +38,7 @@ public class HealthMonitor {
         avgFullIterationTime.reset();
 
         errorResponseAmount.set(0);
+        callExceptionAmount.set(0);
         return this;
     }
 }

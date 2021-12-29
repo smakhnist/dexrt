@@ -29,7 +29,7 @@ public class SimpleClientWebSocketHandler extends TextWebSocketHandler {
         String payload = message.getPayload();
         try {
             RTMessage rtMessage = OBJECT_MAPPER.readValue(payload, RTMessage.class);
-            log.info(payload);
+//            log.info(payload);
             log.info(Objects.toString(rtMessage));
         } catch (Exception e) {
             log.error("", e);

@@ -8,8 +8,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import com.aa.dexrt.api.RTErrorMessage;
-import com.aa.dexrt.api.RTWelcomeMessage;
 import com.aa.dexrt.api.RTSystemTaskMessage;
+import com.aa.dexrt.api.RTWelcomeMessage;
 import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;

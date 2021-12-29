@@ -17,10 +17,10 @@ public enum OperationRequestType {
         this.isSystem = isSystem;
     }
 
-    public static OperationRequestType fromString(String operationAsString){
+    public static OperationRequestType fromString(String operationAsString) {
         for (OperationRequestType operationRequestType : values()) {
             if (operationRequestType.name().equalsIgnoreCase(operationAsString) ||
-                    operationRequestType.name().replace("_", "").equalsIgnoreCase(operationAsString)){
+                    operationRequestType.name().replace("_", "").equalsIgnoreCase(operationAsString)) {
                 return operationRequestType;
             }
         }
