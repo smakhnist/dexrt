@@ -27,4 +27,5 @@ public class HealthMonitorDto {
 
     private int activeSessions;
     private int subscriptionItems;
+    private int currentPoolSize;
 }

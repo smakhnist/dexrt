@@ -30,6 +30,7 @@ public class DtoMapper {
 
         healthMonitorDto.setActiveSessions(rtFeedPublisherStats.getActiveSessions());
         healthMonitorDto.setSubscriptionItems(rtFeedPublisherStats.getSubscriptionItems());
+        healthMonitorDto.setCurrentPoolSize(rtFeedPublisherStats.getCurrentPoolSize());
 
         return healthMonitorDto;
     }

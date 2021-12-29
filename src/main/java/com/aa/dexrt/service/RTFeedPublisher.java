@@ -17,7 +17,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.LongStream;
 import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.api.DexOfferRT;
@@ -69,7 +68,7 @@ public class RTFeedPublisher {
     private RestCaller nodeSelectorRestCaller;
     private ExecutorService dexPriceCallerPool;
     private RestCaller dexPriceRestCaller;
-    private int prevPoolSize = -1;
+    private int currPoolSize = -1;
     private PoolSizeOptimizationJob activeOptimizationJob;
     private final AtomicBoolean doStopOptimization = new AtomicBoolean();
 
@@ -133,8 +132,8 @@ public class RTFeedPublisher {
                         instantiateThreadPoolAndRestCaller(optimizationPoolSize);
                         activeOptimizationJob.setStatus(PoolSizeOptimizationJob.Status.IN_PROGRESS);
                         poolSizeOptimizationService.save(activeOptimizationJob);
-                    } else if (MAX_CONNECTION_PER_ROUTE != prevPoolSize) {
-                        log.info("MAX_CONNECTION_PER_ROUTE has changed from {} to {}", prevPoolSize, MAX_CONNECTION_PER_ROUTE);
+                    } else if (MAX_CONNECTION_PER_ROUTE != currPoolSize) {
+                        log.info("MAX_CONNECTION_PER_ROUTE has changed from {} to {}", currPoolSize, MAX_CONNECTION_PER_ROUTE);
                         instantiateThreadPoolAndRestCaller(MAX_CONNECTION_PER_ROUTE);
                     }
                 }
@@ -166,14 +165,14 @@ public class RTFeedPublisher {
             closeAllSessions();
         }
 
-        private void instantiateThreadPoolAndRestCaller(int poolSize) {
-            if (prevPoolSize != poolSize) {
+        private void instantiateThreadPoolAndRestCaller(int newPoolSize) {
+            if (currPoolSize != newPoolSize) {
                 if (dexPriceCallerPool != null) {
                     dexPriceCallerPool.shutdown(); // shutdown prev thread pool
                 }
-                dexPriceCallerPool = Executors.newFixedThreadPool(poolSize);
-                dexPriceRestCaller = new RestCaller(buildDexPriceCallerRestTemplate(restTemplateBuilder, poolSize));
-                prevPoolSize = poolSize;
+                dexPriceCallerPool = Executors.newFixedThreadPool(newPoolSize);
+                dexPriceRestCaller = new RestCaller(buildDexPriceCallerRestTemplate(restTemplateBuilder, newPoolSize));
+                currPoolSize = newPoolSize;
             }
         }
 
@@ -303,6 +302,7 @@ public class RTFeedPublisher {
         return RTFeedPublisherStats.builder()
                 .activeSessions(sessionIdToItems.size())
                 .subscriptionItems(sessionsMap.size())
+                .currentPoolSize(currPoolSize)
                 .build();
     }
 
