@@ -9,7 +9,6 @@ import lombok.Data;
 @Builder
 public class SubscriptionItem {
     private String pair;
-    private boolean isAsk;
     private String tokenId;
     private double amount;
     private String quoteCurrencyTokenId;

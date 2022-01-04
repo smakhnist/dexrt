@@ -12,8 +12,8 @@ import lombok.ToString;
 @Builder
 @ToString
 public class DexPriceResponse {
-    Double price;
-    boolean isAsk;
+    Double askPrice;
+    Double bidPrice;
     long apiResponseTime;
     long requestTime;
     String error;
