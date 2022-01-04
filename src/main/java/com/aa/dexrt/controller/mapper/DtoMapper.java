@@ -11,17 +11,17 @@ public class DtoMapper {
     public HealthMonitorDto toDto(HealthMonitor healthMonitor, RTFeedPublisherStats rtFeedPublisherStats) {
         HealthMonitorDto healthMonitorDto = new HealthMonitorDto();
         // concurrent calls amount statistics
-        healthMonitorDto.setAvgConcurrentCallsAmount(healthMonitor.getAvgConcurrentCallsAmount().get());
+        healthMonitorDto.setAvgConcurrentCallsAmount((long)healthMonitor.getAvgConcurrentCallsAmount().get());
         healthMonitorDto.setMaxConcurrentCallsAmount(healthMonitor.getMaxConcurrentCallsAmount().get());
         healthMonitorDto.setCurrentConcurrentCallsAmount(healthMonitor.getCurrentConcurrentCallsAmount().get());
 
         // individual call time stats
-        healthMonitorDto.setAvgDexPriceAPICallTime(healthMonitor.getAvgDexPriceAPICallTime().get());
+        healthMonitorDto.setAvgDexPriceAPICallTime((long) healthMonitor.getAvgDexPriceAPICallTime().get());
         healthMonitorDto.setMaxDexPriceAPICallTime(healthMonitor.getMaxDexPriceAPICallTime().get());
         healthMonitorDto.setCurrentDexPriceAPICallTime(healthMonitor.getCurrentDexPriceAPICallTime().get());
 
         // full iteration stats
-        healthMonitorDto.setAvgFullIterationTime(healthMonitor.getAvgFullIterationTime().get());
+        healthMonitorDto.setAvgFullIterationTime((long)healthMonitor.getAvgFullIterationTime().get());
         healthMonitorDto.setMaxFullIterationTime(healthMonitor.getMaxFullIterationTime().get());
         healthMonitorDto.setCurrentFullIterationTime(healthMonitor.getCurrentFullIterationTime().get());
 

@@ -12,15 +12,15 @@ import lombok.Setter;
 public class HealthMonitorDto {
     private long currentConcurrentCallsAmount;
     private long maxConcurrentCallsAmount;
-    private double avgConcurrentCallsAmount;
+    private long avgConcurrentCallsAmount;
 
     private long currentDexPriceAPICallTime;
     private long maxDexPriceAPICallTime;
-    private double avgDexPriceAPICallTime;
+    private long avgDexPriceAPICallTime;
 
     private long maxFullIterationTime;
     private long currentFullIterationTime;
-    private double avgFullIterationTime;
+    private long avgFullIterationTime;
 
     private long errorResponseAmount;
     private long callExceptionAmount;
