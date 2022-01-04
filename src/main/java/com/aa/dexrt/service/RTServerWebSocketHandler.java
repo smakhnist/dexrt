@@ -52,7 +52,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
         try {
             if (!operationRequestType.isSystem()) {
-                handleSubscribeOperation(session, requestVO, operationRequestType);
+                handleSubscribeOperation(session, requestVO);
             } else {
                 systemRequestsHandler.execute(new SystemTask(requestVO, operationRequestType, session));
             }
@@ -62,10 +62,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO, OperationRequestType operationRequestType) {
-        boolean isAskRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_ASK, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
-        boolean isBidRequest = EnumSet.of(OperationRequestType.SUBSCRIBE_BID, OperationRequestType.SUBSCRIBE_BID_ASK).contains(operationRequestType);
-
+    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO) {
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
         for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
             SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
@@ -75,15 +72,10 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
                     .amount(instrumentRequest.getAmount())
                     .dexTokenId(instrumentRequest.getDexTokenId());
 
-            if (isAskRequest) {
-                subscriptionItems.add(subscriptionItemBuilder.isAsk(true).build());
-            }
-            if (isBidRequest) {
-                subscriptionItems.add(subscriptionItemBuilder.isAsk(false).build());
-            }
+            subscriptionItems.add(subscriptionItemBuilder.build());
         }
 
-        publisher.addSession(subscriptionItems, session, isAskRequest && isBidRequest);
+        publisher.addSession(subscriptionItems, session);
     }
 
     @Override

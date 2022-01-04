@@ -59,7 +59,6 @@ public class RTFeedPublisher {
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
-    private final Map<String, Boolean> sessionIdToBothBidAskFlag = new HashMap<>();
 
     private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new ConcurrentHashMap<>();
@@ -68,7 +67,7 @@ public class RTFeedPublisher {
     private RestCaller nodeSelectorRestCaller;
     private ExecutorService dexPriceCallerPool;
     private RestCaller dexPriceRestCaller;
-    private int currPoolSize = -1;
+    private int currPoolSize = 0;
     private PoolSizeOptimizationJob activeOptimizationJob;
     private final AtomicBoolean doStopOptimization = new AtomicBoolean();
 
@@ -188,15 +187,15 @@ public class RTFeedPublisher {
                         DexPriceResponse dexPriceResponse =
                                 dexPriceCallerService.call(dexPriceRestCaller, activeNodeEndpoint, subscriptionItem.getTokenId(),
                                         subscriptionItem.getQuoteCurrencyTokenId(),
-                                        subscriptionItem.getAmount(), subscriptionItem.isAsk(), subscriptionItem.getDexTokenId());
+                                        subscriptionItem.getAmount(), subscriptionItem.getDexTokenId());
                         long singleCallTime = singleCallStopWatch.stop();
                         healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
                         healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
                         healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
 
                         if ("0".equals(dexPriceResponse.getError())) {
-                            double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getPrice).orElse(Double.NaN);
-                            if (!Objects.equals(prevPrice, dexPriceResponse.getPrice())) { // if price has updated
+                            double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getAskPrice).orElse(Double.NaN);
+                            if (!Objects.equals(prevPrice, dexPriceResponse.getAskPrice())) { // if price has updated
                                 onNewFeedUpdate(subscriptionItem, dexPriceResponse);
                             }
                             lastResponseCache.put(subscriptionItem, dexPriceResponse);
@@ -265,9 +264,8 @@ public class RTFeedPublisher {
         }
     }
 
-    public void addSession(List<SubscriptionItem> items, WebSocketSession session, boolean isBothBidAskRequest) {
+    public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
         if (isRunning.get() && isAlive) { // do not accept new sessions if engine not running or isn't alive
-            sessionIdToBothBidAskFlag.putIfAbsent(session.getId(), isBothBidAskRequest);
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
             for (SubscriptionItem item : items) {
                 sessionIdToItems.get(session.getId()).add(item);
@@ -295,7 +293,6 @@ public class RTFeedPublisher {
         }
 
         sessionIdToItems.remove(session.getId());
-        sessionIdToBothBidAskFlag.remove(session.getId());
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
@@ -348,28 +345,19 @@ public class RTFeedPublisher {
     }
 
     private void respondToSession(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse, WebSocketSession session) throws IOException {
-        boolean isBothBidAsk = sessionIdToBothBidAskFlag.getOrDefault(session.getId(), false);
-        Double lastOppositeDexPriceValue = null;
-        if (isBothBidAsk) {
-            SubscriptionItem oppositeItem = SubscriptionItem.builder()
-                    .amount(subscriptionItem.getAmount())
-                    .pair(subscriptionItem.getPair())
-                    .quoteCurrencyTokenId(subscriptionItem.getQuoteCurrencyTokenId())
-                    .tokenId(subscriptionItem.getTokenId())
-                    .isAsk(!subscriptionItem.isAsk())
-                    .dexTokenId(subscriptionItem.getDexTokenId())
-                    .build();
-            DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
-            lastOppositeDexPriceValue = lastOppositeDexPriceResponse != null ? lastOppositeDexPriceResponse.getPrice() : null;
-            if (lastOppositeDexPriceValue == null) { // for both bid / ask request we need to have bid and ask objects
-                return;
-            }
-        }
+        SubscriptionItem oppositeItem = SubscriptionItem.builder()
+                .amount(subscriptionItem.getAmount())
+                .pair(subscriptionItem.getPair())
+                .quoteCurrencyTokenId(subscriptionItem.getQuoteCurrencyTokenId())
+                .tokenId(subscriptionItem.getTokenId())
+                .dexTokenId(subscriptionItem.getDexTokenId())
+                .build();
+        DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
 
         DexOfferRT dexOfferRT = DexOfferRT.builder()
                 .pair(subscriptionItem.getPair())
-                .ask(subscriptionItem.isAsk() ? dexPriceResponse.getPrice() : lastOppositeDexPriceValue)
-                .bid(!subscriptionItem.isAsk() ? dexPriceResponse.getPrice() : lastOppositeDexPriceValue)
+                .ask(lastOppositeDexPriceResponse.getAskPrice())
+                .bid(lastOppositeDexPriceResponse.getBidPrice())
                 .amount(subscriptionItem.getAmount())
                 .time(dexPriceResponse.getApiResponseTime())
                 .build();
@@ -391,6 +379,5 @@ public class RTFeedPublisher {
         sessionsMap.clear();
         lastResponseCache.clear();
         sessionIdToItems.clear();
-        sessionIdToBothBidAskFlag.clear();
     }
 }

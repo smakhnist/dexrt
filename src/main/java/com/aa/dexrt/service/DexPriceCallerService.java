@@ -26,11 +26,10 @@ public class DexPriceCallerService {
     @Value("${dex.service.endpoint.secondary}")
     private String SECONDARY_SERVICE_ENDPOINT;
 
-    public DexPriceResponse call(RestCaller restCaller, String activeServiceEndpoint, String tokenId, String currencyTokenId, double amount, boolean isAsk,
-                                 String dexTokenId) {
+    public DexPriceResponse call(RestCaller restCaller, String activeServiceEndpoint, String tokenId, String currencyTokenId, double amount, String dexTokenId) {
         long requestTime = System.currentTimeMillis();
-        final Map<String, Object> params = Map.of("token_id", tokenId, "currency_token_id", currencyTokenId, "amount", String.valueOf(amount));
-        String url = isAsk ? NetUtil.buildUrl(activeServiceEndpoint, "ask_price") : NetUtil.buildUrl(activeServiceEndpoint, "bid_price");
+        final Map<String, Object> params = Map.of("token_id", tokenId, "currency_token_id", currencyTokenId, "amount", String.valueOf(amount), "offer_side", "0");
+        String url = NetUtil.buildUrl(activeServiceEndpoint, "price");
         DexPriceResponse response = restCaller.callForObject(url, HttpMethod.POST, new HttpHeaders(), params, DexPriceResponse.class);
         response.setRequestTime(requestTime);
         response.setApiResponseTime(System.currentTimeMillis());

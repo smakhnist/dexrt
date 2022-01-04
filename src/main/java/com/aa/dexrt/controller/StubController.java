@@ -38,8 +38,8 @@ public class StubController {
         ThreadUtil.safeSleep(sleepPeriodMillis);
         double price = System.currentTimeMillis() / 1000000000000.0;
         return DexPriceResponse.builder()
-                .price(price)
-                .isAsk(isAsk)
+                .askPrice(price)
+                .bidPrice(price)
                 .error("0")
                 .requestTime(System.currentTimeMillis())
                 .apiResponseTime(System.currentTimeMillis())
