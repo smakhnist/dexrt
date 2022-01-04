@@ -77,7 +77,6 @@ public class RTFeedPublisher {
     @PostConstruct
     private void postConstruct() {
         nodeSelectorRestCaller = new RestCaller(restTemplateBuilder.build());
-        start();
     }
 
     private class EngineRunnable implements Runnable {
@@ -306,9 +305,9 @@ public class RTFeedPublisher {
     public RestTemplate buildDexPriceCallerRestTemplate(RestTemplateBuilder restTemplateBuilder, int poolSize) {
         RequestConfig requestConfig = RequestConfig.custom()
                 .setCookieSpec(CookieSpecs.STANDARD)
-                .setConnectTimeout(2000)
-                .setConnectionRequestTimeout(2000)
-                .setSocketTimeout(2000)
+                .setConnectTimeout(1000)
+                .setConnectionRequestTimeout(1000)
+                .setSocketTimeout(1000)
                 .build();
 
         PoolingHttpClientConnectionManager poolingConnectionManager = new PoolingHttpClientConnectionManager();
