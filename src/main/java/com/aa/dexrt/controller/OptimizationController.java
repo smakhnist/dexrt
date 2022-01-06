@@ -26,7 +26,7 @@ public class OptimizationController {
     }
 
     @PostMapping("/start-optimization")
-    public PoolSizeOptimizationJob startOptimizationJob(@RequestParam int poolSize, @RequestParam int iterationsAmount) {
+    public PoolSizeOptimizationJob startOptimizationJob(@RequestParam int poolSize, @RequestParam(required = false, defaultValue = "10") int iterationsAmount) {
         PoolSizeOptimizationJob job = new PoolSizeOptimizationJob(poolSize, iterationsAmount);
         job.setStatus(PoolSizeOptimizationJob.Status.PENDING);
         return optimizationService.save(job);
