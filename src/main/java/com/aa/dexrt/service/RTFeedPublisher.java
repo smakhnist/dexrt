@@ -30,6 +30,7 @@ import com.aa.dexrt.spring.property.ReloadableValue;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.StopWatch;
 import com.aa.dexrt.util.ThreadUtil;
+import com.aa.ira.common.DecimalUtils;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -193,8 +194,10 @@ public class RTFeedPublisher {
                         healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
 
                         if ("0".equals(dexPriceResponse.getError())) {
-                            double prevPrice = Optional.ofNullable(lastResponseCache.get(subscriptionItem)).map(DexPriceResponse::getAskPrice).orElse(Double.NaN);
-                            if (!Objects.equals(prevPrice, dexPriceResponse.getAskPrice())) { // if price has updated
+                            Optional<DexPriceResponse> prevResponseOptional = Optional.ofNullable(lastResponseCache.get(subscriptionItem));
+                            double prevAskPrice = prevResponseOptional.map(DexPriceResponse::getAskPrice).orElse(Double.NaN);
+                            double prevBidPrice = prevResponseOptional.map(DexPriceResponse::getBidPrice).orElse(Double.NaN);
+                            if (!DecimalUtils.eq(prevAskPrice, dexPriceResponse.getAskPrice()) || !DecimalUtils.eq(prevBidPrice, dexPriceResponse.getBidPrice())) { // if price has updated
                                 onNewFeedUpdate(subscriptionItem, dexPriceResponse);
                             }
                             lastResponseCache.put(subscriptionItem, dexPriceResponse);
