@@ -139,24 +139,27 @@ public class RTFeedPublisher {
 
                 // yes we need a new collection instance as map is mutable while we use CountDownLatch
                 List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
-                CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
-                AtomicInteger iterationExceptionsCounter = new AtomicInteger();
-                iterate(activeNodeEndpoint, subscriptionItems, countDownLatch, iterationExceptionsCounter);
 
-                try {
-                    if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)) {
-                        log.error("!!! For some reason iteration takes more than {} seconds. Remains {} uncompleted calls", LOOP_ITERATION_MAX_TIME_SECONDS,
-                                countDownLatch.getCount());
+                if (!subscriptionItems.isEmpty()) {
+                    CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
+                    AtomicInteger iterationExceptionsCounter = new AtomicInteger();
+                    iterate(activeNodeEndpoint, subscriptionItems, countDownLatch, iterationExceptionsCounter);
+
+                    try {
+                        if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)) {
+                            log.error("!!! For some reason iteration takes more than {} seconds. Remains {} uncompleted calls", LOOP_ITERATION_MAX_TIME_SECONDS,
+                                    countDownLatch.getCount());
+                        }
+                    } catch (InterruptedException e) {
+                        log.error("InterruptedException", e);
+                    } finally {
+                        long iterationTime = iterationStopWatch.stop();
+                        healthMonitor.getCurrentFullIterationTime().set(iterationTime);
+                        healthMonitor.getMaxFullIterationTime().accumulateAndGet(iterationTime, Math::max);
+                        healthMonitor.getAvgFullIterationTime().accumulateAngGet(iterationTime);
+
+                        updateActiveOptimizationJobIfAny(subscriptionItems.size(), iterationExceptionsCounter, iterationTime);
                     }
-                } catch (InterruptedException e) {
-                    log.error("InterruptedException", e);
-                } finally {
-                    long iterationTime = iterationStopWatch.stop();
-                    healthMonitor.getCurrentFullIterationTime().set(iterationTime);
-                    healthMonitor.getMaxFullIterationTime().accumulateAndGet(iterationTime, Math::max);
-                    healthMonitor.getAvgFullIterationTime().accumulateAngGet(iterationTime);
-
-                    updateActiveOptimizationJobIfAny(subscriptionItems.size(), iterationExceptionsCounter, iterationTime);
                 }
             }
             // close all sessions on engine stop()
