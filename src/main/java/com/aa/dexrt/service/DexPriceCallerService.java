@@ -28,7 +28,7 @@ public class DexPriceCallerService {
 
     public DexPriceResponse call(RestCaller restCaller, String activeServiceEndpoint, String tokenId, String currencyTokenId, double amount, String dexTokenId) {
         long requestTime = System.currentTimeMillis();
-        final Map<String, Object> params = Map.of("token_id", tokenId, "currency_token_id", currencyTokenId, "amount", String.valueOf(amount), "offer_side", "0");
+        final Map<String, Object> params = Map.of("token_id", tokenId, "currency_token_id", currencyTokenId, "amount", String.valueOf(amount), "dex_token_id", dexTokenId, "offer_side", "0");
         String url = NetUtil.buildUrl(activeServiceEndpoint, "price");
         DexPriceResponse response = restCaller.callForObject(url, HttpMethod.POST, new HttpHeaders(), params, DexPriceResponse.class);
         response.setRequestTime(requestTime);
