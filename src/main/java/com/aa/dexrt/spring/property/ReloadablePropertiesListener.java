@@ -144,6 +144,9 @@ public class ReloadablePropertiesListener implements ApplicationContextAware {
     }
 
     private Object castValue(Object value, ReloadableValueInfo reloadableValueInfo, Class<?> beanClass) {
+        if (value == null) { // value could be null
+            return null;
+        }
         Class<?> declaringClass = reloadableValueInfo.getField().getType();
         try {
             return objectMapper.readValue((String) value, declaringClass);
