@@ -1,5 +1,8 @@
 package com.aa.dexrt.controller;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.service.blockchain.BlockchainPriceService;
 import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
@@ -21,14 +24,22 @@ public class ApiController {
     }
 
     @GetMapping("/quote")
-    public DexOfferRT getQuote(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String currencyTokenId,
+    public DexPriceResponse getQuote(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String currencyTokenId,
                                @RequestParam("amount") double amount, @RequestParam(name = "offer_side", required = false, defaultValue = "0") int offerSide,
                                @RequestParam("dex_token_id") String dexTokenId) {
-        DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, offerSide, dexTokenId);
-        return DexOfferRT.builder().amount(amount)
-                .ask(dexPriceResponse.getAskPrice())
-                .bid(dexPriceResponse.getBidPrice())
-                .time(dexPriceResponse.getResponseTime())
-                .build();
+        return blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, offerSide, dexTokenId);
+    }
+
+    @GetMapping("/quotes")
+    public List<DexPriceResponse> getQuotes(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String currencyTokenId,
+                                      @RequestParam("amount") List<Double> amounts,
+                                      @RequestParam(name = "offer_side", required = false, defaultValue = "0") int offerSide,
+                                      @RequestParam("dex_token_id") String dexTokenId) {
+        List<DexPriceResponse> result = new ArrayList<>(amounts.size());
+        for (Double amount : amounts) {
+            DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, offerSide, dexTokenId);
+            result.add(dexPriceResponse);
+        }
+        return result;
     }
 }

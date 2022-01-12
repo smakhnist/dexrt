@@ -78,6 +78,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
 
     public DexPriceResponse getPrice(String tokenId, String currencyTokenId, double amount, int offerSide, String dexTokenId) {
         DexPriceResponse dexPriceResponse = new DexPriceResponse();
+        dexPriceResponse.setAmount(amount);
         dexPriceResponse.setRequestTime(System.currentTimeMillis());
 
         if (offerSide == 0 || offerSide == -1) {
@@ -87,7 +88,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
         if (offerSide == 0 || offerSide == 1) {
             dexPriceResponse.setAskPrice(bestAskPrice(tokenId, currencyTokenId, amount, dexTokenId).getBestPrice());
         }
-        dexPriceResponse.setResponseTime(System.currentTimeMillis());
+        dexPriceResponse.setTime(System.currentTimeMillis());
         return dexPriceResponse;
     }
 

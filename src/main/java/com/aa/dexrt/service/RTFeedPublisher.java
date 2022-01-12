@@ -324,7 +324,7 @@ public class RTFeedPublisher {
                 .ask(lastOppositeDexPriceResponse.getAskPrice())
                 .bid(lastOppositeDexPriceResponse.getBidPrice())
                 .amount(subscriptionItem.getAmount())
-                .time(dexPriceResponse.getResponseTime())
+                .time(dexPriceResponse.getTime())
                 .build();
         session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
     }
