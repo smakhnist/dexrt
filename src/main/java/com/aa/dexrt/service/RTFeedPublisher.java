@@ -1,6 +1,9 @@
 package com.aa.dexrt.service;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,6 +28,7 @@ import com.aa.dexrt.domain.DexPriceResponse;
 import com.aa.dexrt.domain.PoolSizeOptimizationJob;
 import com.aa.dexrt.domain.PoolSizeOptimizationResult;
 import com.aa.dexrt.domain.SubscriptionItem;
+import com.aa.dexrt.service.blockchain.BlockchainPriceService;
 import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
 import com.aa.dexrt.spring.property.ReloadableValue;
 import com.aa.dexrt.util.RTServerUtil;
@@ -40,10 +44,13 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketExtension;
+import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 @Slf4j
@@ -57,6 +64,8 @@ public class RTFeedPublisher {
     private final DexPriceCallerService dexPriceCallerService;
     private final HealthMonitor healthMonitor;
     private final PoolSizeOptimizationService poolSizeOptimizationService;
+
+    private final BlockchainPriceService blockchainPriceService;
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
@@ -140,6 +149,100 @@ public class RTFeedPublisher {
                 // yes we need a new collection instance as map is mutable while we use CountDownLatch
                 List<SubscriptionItem> subscriptionItems = new ArrayList<>(sessionsMap.keySet());
 
+
+                /// to del
+//                WebSocketSession webSocketSession = new WebSocketSession() {
+//                    @Override
+//                    public String getId() {
+//                        return "444";
+//                    }
+//
+//                    @Override
+//                    public URI getUri() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public HttpHeaders getHandshakeHeaders() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public Map<String, Object> getAttributes() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public Principal getPrincipal() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public InetSocketAddress getLocalAddress() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public InetSocketAddress getRemoteAddress() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public String getAcceptedProtocol() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public void setTextMessageSizeLimit(int i) {
+//
+//                    }
+//
+//                    @Override
+//                    public int getTextMessageSizeLimit() {
+//                        return 0;
+//                    }
+//
+//                    @Override
+//                    public void setBinaryMessageSizeLimit(int i) {
+//
+//                    }
+//
+//                    @Override
+//                    public int getBinaryMessageSizeLimit() {
+//                        return 0;
+//                    }
+//
+//                    @Override
+//                    public List<WebSocketExtension> getExtensions() {
+//                        return null;
+//                    }
+//
+//                    @Override
+//                    public void sendMessage(WebSocketMessage<?> webSocketMessage) throws IOException {
+//
+//                    }
+//
+//                    @Override
+//                    public boolean isOpen() {
+//                        return false;
+//                    }
+//
+//                    @Override
+//                    public void close() throws IOException {
+//
+//                    }
+//
+//                    @Override
+//                    public void close(CloseStatus closeStatus) throws IOException {
+//
+//                    }
+//                };
+//
+//                SubscriptionItem subscriptionItem = new SubscriptionItem("DOTBNB", "0x7083609fCE4d1d8Dc0C979AAb8c869Ea2C873402", 0.1, "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", "0x10ED43C718714eb63d5aA57B78B54704E256024E");
+//                addSession(Collections.singletonList(subscriptionItem), webSocketSession);
+
+                //////
+
                 if (!subscriptionItems.isEmpty()) {
                     CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
                     AtomicInteger iterationExceptionsCounter = new AtomicInteger();
@@ -187,10 +290,10 @@ public class RTFeedPublisher {
                         healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
 
                         StopWatch singleCallStopWatch = new StopWatch();
-                        DexPriceResponse dexPriceResponse =
-                                dexPriceCallerService.call(dexPriceRestCaller, activeNodeEndpoint, subscriptionItem.getTokenId(),
-                                        subscriptionItem.getQuoteCurrencyTokenId(),
-                                        subscriptionItem.getAmount(), subscriptionItem.getDexTokenId());
+                        DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(subscriptionItem.getTokenId(),
+                                subscriptionItem.getQuoteCurrencyTokenId(),
+                                subscriptionItem.getAmount(), 0, subscriptionItem.getDexTokenId());
+
                         long singleCallTime = singleCallStopWatch.stop();
                         healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
                         healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
