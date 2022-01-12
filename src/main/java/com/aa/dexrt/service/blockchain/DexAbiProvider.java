@@ -1,12 +1,12 @@
 package com.aa.dexrt.service.blockchain;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import com.aa.dexrt.service.blockchain.abi.DexAbi;
 import org.web3j.crypto.Credentials;
 import org.web3j.protocol.Web3j;
 import org.web3j.tx.gas.StaticGasProvider;
-
-import java.util.HashMap;
-import java.util.Map;
 
 public class DexAbiProvider {
 

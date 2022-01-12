@@ -2,7 +2,6 @@ package com.aa.dexrt.service.blockchain;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,14 +23,14 @@ public class BlockchainServiceUtils {
     }
 
     private static void combinations(int maxLen, List<String> input, List<List<String>> result) {
-        int numArrays = (int)Math.pow(input.size(), maxLen);
+        int numArrays = (int) Math.pow(input.size(), maxLen);
 
-        for(int i = 0; i < numArrays; i++) {
+        for (int i = 0; i < numArrays; i++) {
             result.add(new ArrayList<>());
         }
-        for(int j = 0; j < maxLen; j++) {
+        for (int j = 0; j < maxLen; j++) {
             int period = (int) Math.pow(input.size(), maxLen - j - 1);
-            for(int i = 0; i < numArrays; i++) {
+            for (int i = 0; i < numArrays; i++) {
                 List<String> current = result.get(i);
                 int index = i / period % input.size();
                 if (!current.contains(input.get(index))) {

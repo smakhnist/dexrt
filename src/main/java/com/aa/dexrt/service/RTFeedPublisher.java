@@ -20,12 +20,11 @@ import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.component.RestCaller;
-import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.domain.PoolSizeOptimizationJob;
 import com.aa.dexrt.domain.PoolSizeOptimizationResult;
 import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.service.blockchain.BlockchainPriceService;
-import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
+import com.aa.dexrt.service.blockchain.DefaultBlockchainPriceService;
+import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.spring.property.ReloadableValue;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.StopWatch;
@@ -34,15 +33,7 @@ import com.aa.ira.common.DecimalUtils;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.http.client.config.CookieSpecs;
-import org.apache.http.client.config.RequestConfig;
-import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.HttpClients;
-import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -50,15 +41,13 @@ import org.springframework.web.socket.WebSocketSession;
 @Component
 @RequiredArgsConstructor
 public class RTFeedPublisher {
-    @ReloadableValue("${httpClient.maxConnectionsPerRoute}")
+    @ReloadableValue("${dexrt.engine.poolSize}")
     private int MAX_CONNECTION_PER_ROUTE;
 
-    private final RestTemplateBuilder restTemplateBuilder;
-    private final DexPriceCallerService dexPriceCallerService;
     private final HealthMonitor healthMonitor;
     private final PoolSizeOptimizationService poolSizeOptimizationService;
 
-    private final BlockchainPriceService blockchainPriceService;
+    private final DefaultBlockchainPriceService blockchainPriceService;
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
@@ -67,7 +56,6 @@ public class RTFeedPublisher {
     private final Map<SubscriptionItem, DexPriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
-    private RestCaller nodeSelectorRestCaller;
     private ExecutorService dexPriceCallerPool;
     private int currPoolSize = 0;
     private PoolSizeOptimizationJob activeOptimizationJob;
@@ -76,11 +64,6 @@ public class RTFeedPublisher {
     @Getter
     private boolean isAlive;
 
-    @PostConstruct
-    private void postConstruct() {
-        nodeSelectorRestCaller = new RestCaller(restTemplateBuilder.build());
-    }
-
     private class EngineRunnable implements Runnable {
 
         private static final int LOOP_ITERATION_MAX_TIME_SECONDS = 60;
@@ -88,23 +71,22 @@ public class RTFeedPublisher {
         @Override
         public void run() {
             isRunning.set(true);
-            int findActiveNodeAttempt = 0;
+            int aliveCheckAttempt = 0;
             while (isRunning.get()) {
                 StopWatch iterationStopWatch = new StopWatch();
 
-                String activeNodeEndpoint;
-                try {
-                    activeNodeEndpoint = dexPriceCallerService.getActiveNodeEndpoint(nodeSelectorRestCaller);
+                if (blockchainPriceService.isAlive()) {
                     isAlive = true;
-                    findActiveNodeAttempt = 0;
-                } catch (BlockchainNodesNotResponding e) {
-                    log.error(e.getMessage());
-                    ++findActiveNodeAttempt;
-                    if (isAlive && findActiveNodeAttempt > 30) { // > 30 sec
+                    aliveCheckAttempt = 0;
+                } else {
+                    log.error("Node isn't alive");
+                    ++aliveCheckAttempt;
+                    if (isAlive && aliveCheckAttempt > 300) { // > 30 sec
                         isAlive = false;
+                        log.info("Closing all {} active sessions", sessionIdToItems.size());
                         closeAllSessions();
                     }
-                    ThreadUtil.safeSleep(1000L);
+                    ThreadUtil.safeSleep(100L);
                     continue;
                 }
 
@@ -144,7 +126,7 @@ public class RTFeedPublisher {
                 if (!subscriptionItems.isEmpty()) {
                     CountDownLatch countDownLatch = new CountDownLatch(subscriptionItems.size());
                     AtomicInteger iterationExceptionsCounter = new AtomicInteger();
-                    iterate(activeNodeEndpoint, subscriptionItems, countDownLatch, iterationExceptionsCounter);
+                    iterate(subscriptionItems, countDownLatch, iterationExceptionsCounter);
 
                     try {
                         if (!countDownLatch.await(LOOP_ITERATION_MAX_TIME_SECONDS, TimeUnit.SECONDS)) {
@@ -178,7 +160,7 @@ public class RTFeedPublisher {
             }
         }
 
-        private void iterate(String activeNodeEndpoint, List<SubscriptionItem> subscriptionItems, CountDownLatch countDownLatch, AtomicInteger iterationExceptionsCounter) {
+        private void iterate(List<SubscriptionItem> subscriptionItems, CountDownLatch countDownLatch, AtomicInteger iterationExceptionsCounter) {
             for (SubscriptionItem subscriptionItem : subscriptionItems) {
                 dexPriceCallerPool.execute(() -> {
                     try {
@@ -312,30 +294,6 @@ public class RTFeedPublisher {
                 .build();
     }
 
-    public RestTemplate buildDexPriceCallerRestTemplate(RestTemplateBuilder restTemplateBuilder, int poolSize) {
-        RequestConfig requestConfig = RequestConfig.custom()
-                .setCookieSpec(CookieSpecs.STANDARD)
-                .setConnectTimeout(1000)
-                .setConnectionRequestTimeout(1000)
-                .setSocketTimeout(1000)
-                .build();
-
-        PoolingHttpClientConnectionManager poolingConnectionManager = new PoolingHttpClientConnectionManager();
-        poolingConnectionManager.setMaxTotal(poolSize + 1); // who knows, lets +1.
-        poolingConnectionManager.setDefaultMaxPerRoute(poolSize);
-
-        CloseableHttpClient httpClient = HttpClients.custom()
-                .setDefaultRequestConfig(requestConfig)
-                .setConnectionManager(poolingConnectionManager)
-                .build();
-
-        HttpComponentsClientHttpRequestFactory clientHttpRequestFactory = new HttpComponentsClientHttpRequestFactory();
-        clientHttpRequestFactory.setHttpClient(httpClient);
-        return restTemplateBuilder
-                .requestFactory(() -> clientHttpRequestFactory)
-                .build();
-    }
-
     private void onNewFeedUpdate(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse) {
         onNewFeedResponseExecutor.execute(() -> respondToClients(subscriptionItem, dexPriceResponse));
     }
@@ -381,7 +339,7 @@ public class RTFeedPublisher {
         for (WebSocketSession session : allSessions) {
             try {
                 session.close(CloseStatus.GOING_AWAY);
-            } catch (IOException e) {
+            } catch (Exception e) {
                 log.warn("Unable to close active session {}", session.getId());
             }
         }
