@@ -17,14 +17,14 @@ public class StubController {
     @Value("${stub.price.service.sleepPeriodMillis}")
     private int sleepPeriodMillis;
 
-    @PostMapping("/price")
+    @GetMapping("/price")
     public DexPriceResponse getPrice(@RequestParam("token_id") String tokenId,
                                      @RequestParam("currency_token_id") String quoteCurrencyTokenId,
                                      @RequestParam("amount") double amount,
                                      @RequestParam(value = "offer_side", required = false, defaultValue = "0") int offerSide,
                                      @RequestParam(value = "dex_token_id", required = false) String dexTokenId) {
         ThreadUtil.safeSleep(sleepPeriodMillis);
-        double price = System.currentTimeMillis() / 1000000000000.0;
+        double price = System.currentTimeMillis() / 10000000000.0;
         return DexPriceResponse.builder()
                 .askPrice(offerSide >= 0 ? price : null)
                 .bidPrice(offerSide <= 0 ? price : null)

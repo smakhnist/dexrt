@@ -16,7 +16,7 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
     ws ws://localhost:8081/realtime/v1
     {"operation":"ping"}
 
-    {"operation":"subscribeBidAsk", "instruments":[{"pair" : "SOLBNB",
+    {"operation":"subscribe", "instruments":[{"pair" : "SOLBNB",
                                                     tokenId="SOL_TOKEN_ID",
                                                     "quoteCurrencyTokenId"="BNB_TOKEN_ID",
                                                     "quoteCurrencyTokenId"="0.2",
@@ -41,7 +41,7 @@ public class RTClientIntTestMain {
 //        session.sendMessage(RTServerUtil.toTextMessage(DexrtRequest.builder().operation("ping").build()));
 
         DexrtRequest subscribeRequest = DexrtRequest.builder()
-                .operation("subscribeBidAsk")
+                .operation("subscribe")
                 .instruments(buildInstrumentRequestList())
                 .build();
         session.sendMessage(RTServerUtil.toTextMessage(subscribeRequest));

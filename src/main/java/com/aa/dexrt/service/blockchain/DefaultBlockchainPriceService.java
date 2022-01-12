@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Base64Utils;
 import org.springframework.util.StringUtils;
@@ -34,6 +35,7 @@ import org.web3j.protocol.websocket.WebSocketService;
 import org.web3j.tx.gas.StaticGasProvider;
 
 @Service
+@Profile("!local-stub")
 @RequiredArgsConstructor
 @Slf4j
 public class DefaultBlockchainPriceService implements BlockchainPriceService {

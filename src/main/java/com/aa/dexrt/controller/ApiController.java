@@ -21,9 +21,10 @@ public class ApiController {
     }
 
     @GetMapping("/quote")
-    public DexOfferRT getQuote(@RequestParam String tokenId, @RequestParam String currencyTokenId, @RequestParam double amount,
-                               @RequestParam(required = false, defaultValue = "0") int side, @RequestParam String dexTokenId) {
-        DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, side, dexTokenId);
+    public DexOfferRT getQuote(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String currencyTokenId,
+                               @RequestParam("amount") double amount, @RequestParam(name = "offer_side", required = false, defaultValue = "0") int offerSide,
+                               @RequestParam("dex_token_id") String dexTokenId) {
+        DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, offerSide, dexTokenId);
         return DexOfferRT.builder().amount(amount)
                 .ask(dexPriceResponse.getAskPrice())
                 .bid(dexPriceResponse.getBidPrice())

@@ -16,14 +16,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.component.RestCaller;
 import com.aa.dexrt.domain.PoolSizeOptimizationJob;
 import com.aa.dexrt.domain.PoolSizeOptimizationResult;
 import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.service.blockchain.DefaultBlockchainPriceService;
+import com.aa.dexrt.service.blockchain.BlockchainPriceService;
 import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.spring.property.ReloadableValue;
 import com.aa.dexrt.util.RTServerUtil;
@@ -42,12 +40,12 @@ import org.springframework.web.socket.WebSocketSession;
 @RequiredArgsConstructor
 public class RTFeedPublisher {
     @ReloadableValue("${dexrt.engine.poolSize}")
-    private int MAX_CONNECTION_PER_ROUTE;
+    private int ENGINE_POOL_SIZE;
 
     private final HealthMonitor healthMonitor;
     private final PoolSizeOptimizationService poolSizeOptimizationService;
 
-    private final DefaultBlockchainPriceService blockchainPriceService;
+    private final BlockchainPriceService blockchainPriceService;
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
@@ -110,13 +108,13 @@ public class RTFeedPublisher {
                         activeOptimizationJob.setPoolSizeOptimizationResult(poolSizeOptimizationResult);
 
                         int optimizationPoolSize = activeOptimizationJob.getPoolSize();
-                        log.info("PoolSizeOptimizationJob has been commenced. Temporary changing pool from {} to {}", MAX_CONNECTION_PER_ROUTE, optimizationPoolSize);
+                        log.info("PoolSizeOptimizationJob has been commenced. Temporary changing pool from {} to {}", ENGINE_POOL_SIZE, optimizationPoolSize);
                         instantiateThreadPoolAndRestCaller(optimizationPoolSize);
                         activeOptimizationJob.setStatus(PoolSizeOptimizationJob.Status.IN_PROGRESS);
                         poolSizeOptimizationService.save(activeOptimizationJob);
-                    } else if (MAX_CONNECTION_PER_ROUTE != currPoolSize) {
-                        log.info("MAX_CONNECTION_PER_ROUTE has changed from {} to {}", currPoolSize, MAX_CONNECTION_PER_ROUTE);
-                        instantiateThreadPoolAndRestCaller(MAX_CONNECTION_PER_ROUTE);
+                    } else if (ENGINE_POOL_SIZE != currPoolSize) {
+                        log.info("ENGINE_POOL_SIZE has changed from {} to {}", currPoolSize, ENGINE_POOL_SIZE);
+                        instantiateThreadPoolAndRestCaller(ENGINE_POOL_SIZE);
                     }
                 }
 
