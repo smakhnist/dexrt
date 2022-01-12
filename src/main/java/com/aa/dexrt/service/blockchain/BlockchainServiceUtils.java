@@ -20,7 +20,7 @@ public class BlockchainServiceUtils {
     }
 
     public static double fromWei(BigInteger wei, int decimals) {
-        return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals), RoundingMode.HALF_EVEN).doubleValue();
+        return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals)).doubleValue();
     }
 
     private static void combinations(int maxLen, List<String> input, List<List<String>> result) {

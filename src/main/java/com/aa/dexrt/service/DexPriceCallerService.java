@@ -5,13 +5,11 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.aa.dexrt.component.RestCaller;
-import com.aa.dexrt.domain.DexPriceResponse;
 import com.aa.dexrt.service.exception.BlockchainNodesNotResponding;
 import com.aa.dexrt.util.NetUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 
@@ -25,16 +23,6 @@ public class DexPriceCallerService {
 
     @Value("${dex.service.endpoint.secondary}")
     private String SECONDARY_SERVICE_ENDPOINT;
-
-    public DexPriceResponse call(RestCaller restCaller, String activeServiceEndpoint, String tokenId, String currencyTokenId, double amount, String dexTokenId) {
-        long requestTime = System.currentTimeMillis();
-        final Map<String, Object> params = Map.of("token_id", tokenId, "currency_token_id", currencyTokenId, "amount", String.valueOf(amount), "dex_token_id", dexTokenId, "offer_side", "0");
-        String url = NetUtil.buildUrl(activeServiceEndpoint, "price");
-        DexPriceResponse response = restCaller.callForObject(url, HttpMethod.POST, new HttpHeaders(), params, DexPriceResponse.class);
-        response.setRequestTime(requestTime);
-        response.setApiResponseTime(System.currentTimeMillis());
-        return response;
-    }
 
     public String getActiveNodeEndpoint(RestCaller restCaller) {
         List<String> nodesApiPool = List.of(PRIMARY_SERVICE_ENDPOINT, Optional.ofNullable(SECONDARY_SERVICE_ENDPOINT).orElse(""));

@@ -1,4 +1,4 @@
-package com.aa.dexrt.domain;
+package com.aa.dexrt.service.blockchain.entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,9 +14,6 @@ import lombok.ToString;
 public class DexPriceResponse {
     Double askPrice;
     Double bidPrice;
-    long apiResponseTime;
+    long responseTime;
     long requestTime;
-    String error;
-    String reason;
-    String version;
 }

@@ -1,6 +1,6 @@
 package com.aa.dexrt.controller;
 
-import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.util.ThreadUtil;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -40,9 +40,8 @@ public class StubController {
         return DexPriceResponse.builder()
                 .askPrice(price)
                 .bidPrice(price)
-                .error("0")
                 .requestTime(System.currentTimeMillis())
-                .apiResponseTime(System.currentTimeMillis())
+                .responseTime(System.currentTimeMillis())
                 .build();
     }
 }

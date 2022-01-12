@@ -1,16 +1,12 @@
 package com.aa.dexrt.service;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.URI;
-import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,7 +20,7 @@ import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.component.RestCaller;
-import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.domain.PoolSizeOptimizationJob;
 import com.aa.dexrt.domain.PoolSizeOptimizationResult;
 import com.aa.dexrt.domain.SubscriptionItem;
@@ -44,13 +40,10 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.WebSocketExtension;
-import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 @Slf4j
@@ -290,28 +283,32 @@ public class RTFeedPublisher {
                         healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
 
                         StopWatch singleCallStopWatch = new StopWatch();
-                        DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(subscriptionItem.getTokenId(),
-                                subscriptionItem.getQuoteCurrencyTokenId(),
-                                subscriptionItem.getAmount(), 0, subscriptionItem.getDexTokenId());
+                        try {
+                            DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(subscriptionItem.getTokenId(),
+                                    subscriptionItem.getQuoteCurrencyTokenId(),
+                                    subscriptionItem.getAmount(), 0, subscriptionItem.getDexTokenId());
 
-                        long singleCallTime = singleCallStopWatch.stop();
-                        healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
-                        healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
-                        healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
 
-                        if ("0".equals(dexPriceResponse.getError())) {
                             Optional<DexPriceResponse> prevResponseOptional = Optional.ofNullable(lastResponseCache.get(subscriptionItem));
                             double prevAskPrice = prevResponseOptional.map(DexPriceResponse::getAskPrice).orElse(Double.NaN);
                             double prevBidPrice = prevResponseOptional.map(DexPriceResponse::getBidPrice).orElse(Double.NaN);
                             if (!DecimalUtils.eq(prevAskPrice, dexPriceResponse.getAskPrice()) || !DecimalUtils.eq(prevBidPrice, dexPriceResponse.getBidPrice())) { // if price has updated
                                 onNewFeedUpdate(subscriptionItem, dexPriceResponse);
                             }
+
                             lastResponseCache.put(subscriptionItem, dexPriceResponse);
-                        } else {
+
+                        } catch (Exception e) {
                             healthMonitor.getErrorResponseAmount().incrementAndGet();
-                            log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), dexPriceResponse);
+                            log.error("dexPriceResponse with error, {}. {}", subscriptionItem.getPair(), e);
                             // todo better kafka log
                         }
+
+                        long singleCallTime = singleCallStopWatch.stop();
+                        healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
+                        healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
+                        healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
+
                     } catch (Exception e) {
                         healthMonitor.getCallExceptionAmount().incrementAndGet();
                         iterationExceptionsCounter.incrementAndGet();
@@ -467,7 +464,7 @@ public class RTFeedPublisher {
                 .ask(lastOppositeDexPriceResponse.getAskPrice())
                 .bid(lastOppositeDexPriceResponse.getBidPrice())
                 .amount(subscriptionItem.getAmount())
-                .time(dexPriceResponse.getApiResponseTime())
+                .time(dexPriceResponse.getResponseTime())
                 .build();
         session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
     }

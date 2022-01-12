@@ -1,13 +1,12 @@
 package com.aa.dexrt.service.blockchain;
 
-import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.exception.NoDexPriceException;
 import com.aa.dexrt.service.blockchain.abi.CoinAbi;
 import com.aa.dexrt.service.blockchain.entity.BestPriceResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
-import org.apache.commons.codec.binary.Base64;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Base64Utils;
@@ -49,7 +48,8 @@ public class BlockchainPriceService {
             "0x2170ed0880ac9a755fd29b2688956bd959f933f8", // ETH
             "0x55d398326f99059fF775485246999027B3197955", // USDT
             "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c", // BTCB
-            "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d" // USDC
+            "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", // USDC
+            "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82" // CAKE
     );
 
     private final int MAX_LEN_ROUTE = 1;
@@ -78,36 +78,21 @@ public class BlockchainPriceService {
     }
 
     public DexPriceResponse getPrice(String tokenId, String currencyTokenId, double amount, int offerSide, String dexTokenId) {
-        Double askPrice = null;
-        Double bidPrice = null;
-        String error = "0";
-        String reason = null;
-        try {
-            if (offerSide == 0 || offerSide == -1) {
-                bidPrice = bestBidPrice(tokenId, currencyTokenId, amount, dexTokenId).getBestPrice();
-            }
+        DexPriceResponse dexPriceResponse = new DexPriceResponse();
+        dexPriceResponse.setRequestTime(System.currentTimeMillis());
 
-            if (offerSide == 0 || offerSide == 1) {
-                askPrice = bestAskPrice(tokenId, currencyTokenId, amount, dexTokenId).getBestPrice();
-            }
-        }catch (Exception e) {
-            error = "1";
-            reason = e.toString();
+        if (offerSide == 0 || offerSide == -1) {
+            dexPriceResponse.setBidPrice(bestBidPrice(tokenId, currencyTokenId, amount, dexTokenId).getBestPrice());
         }
 
-
-        DexPriceResponse dexPriceResponse = DexPriceResponse.builder()
-                .bidPrice(bidPrice)
-                .askPrice(askPrice)
-                .reason(reason)
-                .error(error)
-                .requestTime(System.currentTimeMillis())
-                .build();
-
+        if (offerSide == 0 || offerSide == 1) {
+            dexPriceResponse.setAskPrice(bestAskPrice(tokenId, currencyTokenId, amount, dexTokenId).getBestPrice());
+        }
+        dexPriceResponse.setResponseTime(System.currentTimeMillis());
         return dexPriceResponse;
     }
 
-    private BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, String dexTokenId) throws Exception{
+    private BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, String dexTokenId){
         int decimalsFrom = getDecimals(currencyTokenId);
         int decimalsTo = getDecimals(tokenId);
 
@@ -144,13 +129,13 @@ public class BlockchainPriceService {
 
         if (bestPath == null) {
             // can't get price for any path
-            throw new NoDexPriceException(String.format("Can not get ask price for path from %s to %s", tokenId, currencyTokenId));
+            throw new NoDexPriceException(String.format("Can not get ask price from %s to %s", tokenId, currencyTokenId));
         }
 
         return new BestPriceResponse(bestPath, bestAsk);
     }
 
-    private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, String dexTokenId) throws Exception{
+    private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, String dexTokenId){
         int decimalsFrom = getDecimals(currencyTokenId);
         int decimalsTo = getDecimals(tokenId);
 
@@ -187,7 +172,7 @@ public class BlockchainPriceService {
 
         if (bestPath == null) {
             // can't get price for any path
-            throw new NoDexPriceException(String.format("Can not get bid price for path from %s to %s", tokenId, currencyTokenId));
+            throw new NoDexPriceException(String.format("Can not get bid price from %s to %s", tokenId, currencyTokenId));
         }
 
         return new BestPriceResponse(bestPath, bestBid);
@@ -239,7 +224,7 @@ public class BlockchainPriceService {
             try {
                 uri = new URI(nodeUrl);
             } catch (URISyntaxException e) {
-                throw new IllegalArgumentException(String.format("Invalid ws address: %s", nodeUrl));
+                throw new IllegalArgumentException(String.format("Invalid ws address: %s", nodeUrl), e);
             }
 
             WebSocketClient webSocketClient = new WebSocketClient(uri, headers);
@@ -248,7 +233,7 @@ public class BlockchainPriceService {
             try {
                 webSocketService.connect();
             }catch (ConnectException e) {
-                throw new RuntimeException(String.format("Can't connect to ws: %s", nodeUrl));
+                throw new RuntimeException(String.format("Can't connect to ws: %s", nodeUrl), e);
             }
 
             service = webSocketService;
@@ -261,9 +246,15 @@ public class BlockchainPriceService {
     }
 
 
-    private int getDecimals(String tokenId) throws Exception {
+    private int getDecimals(String tokenId) {
         if (!decimalsMap.containsKey(tokenId)) {
-            decimalsMap.put(tokenId, getCoinAbi(tokenId).decimals().send().intValue());
+            int decimals;
+            try {
+                decimals = getCoinAbi(tokenId).decimals().send().intValue();
+            }catch (Exception e) {
+                throw new RuntimeException(String.format("Can't get decimals for tokenId: %s", tokenId), e);
+            }
+            decimalsMap.put(tokenId, decimals);
         }
         return decimalsMap.get(tokenId);
     }
