@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -40,7 +41,7 @@ public class BlockchainPriceService {
     private Credentials credentials;
     private StaticGasProvider staticGasProvider;
     private Web3j web3j;
-    private final Map<String, Integer> decimalsMap = new HashMap<>();
+    private final Map<String, Integer> decimalsMap = new ConcurrentHashMap<>();
 
     private final List<String> PRICE_ROUTE_COINS = Arrays.asList(
             "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", // WBNB
@@ -229,13 +230,11 @@ public class BlockchainPriceService {
 
             WebSocketClient webSocketClient = new WebSocketClient(uri, headers);
             WebSocketService webSocketService = new WebSocketService(webSocketClient, false);
-
             try {
                 webSocketService.connect();
             }catch (ConnectException e) {
                 throw new RuntimeException(String.format("Can't connect to ws: %s", nodeUrl), e);
             }
-
             service = webSocketService;
 
         }else {
@@ -244,7 +243,6 @@ public class BlockchainPriceService {
 
         return service;
     }
-
 
     private int getDecimals(String tokenId) {
         if (!decimalsMap.containsKey(tokenId)) {

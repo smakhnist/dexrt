@@ -69,7 +69,6 @@ public class RTFeedPublisher {
     private final AtomicBoolean isRunning = new AtomicBoolean();
     private RestCaller nodeSelectorRestCaller;
     private ExecutorService dexPriceCallerPool;
-    private RestCaller dexPriceRestCaller;
     private int currPoolSize = 0;
     private PoolSizeOptimizationJob activeOptimizationJob;
     private final AtomicBoolean doStopOptimization = new AtomicBoolean();
@@ -269,7 +268,6 @@ public class RTFeedPublisher {
                     dexPriceCallerPool.shutdown(); // shutdown prev thread pool
                 }
                 dexPriceCallerPool = Executors.newFixedThreadPool(newPoolSize);
-                dexPriceRestCaller = new RestCaller(buildDexPriceCallerRestTemplate(restTemplateBuilder, newPoolSize));
                 currPoolSize = newPoolSize;
             }
         }
@@ -443,7 +441,7 @@ public class RTFeedPublisher {
                 try {
                     respondToSession(subscriptionItem, feedItem, session);
                 } catch (Exception e) {
-                    log.error("Some exception raised: {}", e.getMessage());
+                    log.error("Some exception raised: {}", e.getMessage(), e);
                 }
             }
         }
