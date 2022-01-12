@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
 import org.springframework.context.event.EventListener;
+import org.springframework.web.client.RestTemplate;
 
 @Configuration
 @PropertySource(value = {"classpath:application-common.properties"})
@@ -18,6 +19,11 @@ public class ApplicationConfiguration {
         return new RestTemplateBuilder()
                 .setReadTimeout(Duration.ofSeconds(5))
                 .setConnectTimeout(Duration.ofSeconds(5));
+    }
+
+    @Bean
+    public RestTemplate restTemplate(RestTemplateBuilder restTemplateBuilder) {
+        return restTemplateBuilder.build();
     }
 
     @EventListener(ApplicationReadyEvent.class)

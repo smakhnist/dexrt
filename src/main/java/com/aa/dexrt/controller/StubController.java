@@ -1,6 +1,6 @@
 package com.aa.dexrt.controller;
 
-import com.aa.dexrt.domain.DexPriceResponse;
+import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import com.aa.dexrt.util.ThreadUtil;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -14,35 +14,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/dexrt/stub")
 @Profile("local-stub")
 public class StubController {
-    @Value("${dex.service.stub.sleepPeriodMillis}")
+    @Value("${stub.price.service.sleepPeriodMillis}")
     private int sleepPeriodMillis;
 
-    @GetMapping("/health-check")
-    public String healthCheck() {
-        return "true";
-    }
-
-    @PostMapping("/bid_price")
-    public DexPriceResponse getBidPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
-                                        @RequestParam("amount") double amount, @RequestParam(value = "dex_token_id", required = false) String dexTokenId) {
-        return buildStub(false, tokenId, quoteCurrencyTokenId, amount, dexTokenId);
-    }
-
-    @PostMapping("/ask_price")
-    public DexPriceResponse getAskPrice(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String quoteCurrencyTokenId,
-                                        @RequestParam("amount") double amount, @RequestParam(value = "dex_token_id", required = false) String dexTokenId) {
-        return buildStub(true, tokenId, quoteCurrencyTokenId, amount, dexTokenId);
-    }
-
-    private DexPriceResponse buildStub(boolean isAsk, String tokenId, String currency, double amount, String dexTokenId) {
+    @GetMapping("/price")
+    public DexPriceResponse getPrice(@RequestParam("token_id") String tokenId,
+                                     @RequestParam("currency_token_id") String quoteCurrencyTokenId,
+                                     @RequestParam("amount") double amount,
+                                     @RequestParam(value = "offer_side", required = false, defaultValue = "0") int offerSide,
+                                     @RequestParam(value = "dex_token_id", required = false) String dexTokenId) {
         ThreadUtil.safeSleep(sleepPeriodMillis);
-        double price = System.currentTimeMillis() / 1000000000000.0;
+        double price = System.currentTimeMillis() / 10000000000.0;
         return DexPriceResponse.builder()
-                .askPrice(price)
-                .bidPrice(price)
-                .error("0")
+                .askPrice(offerSide >= 0 ? price : null)
+                .bidPrice(offerSide <= 0 ? price : null)
                 .requestTime(System.currentTimeMillis())
-                .apiResponseTime(System.currentTimeMillis())
+                .responseTime(System.currentTimeMillis())
                 .build();
     }
 }
