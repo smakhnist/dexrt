@@ -1,7 +1,6 @@
 package com.aa.dexrt.service.blockchain;
 
 import java.math.BigInteger;
-import java.net.ConnectException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -29,6 +28,7 @@ import org.springframework.util.StringUtils;
 import org.web3j.crypto.Credentials;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.Web3jService;
+import org.web3j.protocol.core.methods.response.EthSyncing;
 import org.web3j.protocol.http.HttpService;
 import org.web3j.protocol.websocket.WebSocketClient;
 import org.web3j.protocol.websocket.WebSocketService;
@@ -41,6 +41,8 @@ import org.web3j.tx.gas.StaticGasProvider;
 public class DefaultBlockchainPriceService implements BlockchainPriceService {
 
     private final static int MAX_LEN_ROUTE = 1;
+
+    private final static int WEBSOCKET_RECONNECT_TIMEOUT_SECONDS = 5;
 
     private DexAbiProvider dexAbiProvider;
     private Credentials credentials;
@@ -71,9 +73,15 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
         dexAbiProvider = new DexAbiProvider(web3j, credentials, staticGasProvider);
     }
 
-    // todo need real impl
     public boolean isAlive(){
-        return true;
+        EthSyncing ethSyncing;
+        try {
+            ethSyncing = this.web3j.ethSyncing().send();
+        }catch (Exception e) {
+            return false;
+        }
+        EthSyncing.Result syncResult = ethSyncing.getResult();
+        return !syncResult.isSyncing();
     }
 
     public DexPriceResponse getPrice(String tokenId, String currencyTokenId, double amount, int offerSide, String dexTokenId) {
@@ -209,7 +217,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
                     return response.request().newBuilder().header("Authorization", credential).build();
                 });
             }
-            service = new HttpService(nodeUrl, clientBuilder.build(), false);
+            service = new HttpService(nodeUrl, clientBuilder.build(), true);
 
         } else if (nodeUrl.startsWith("ws")) {
             Map<String, String> headers = new HashMap<>();
@@ -224,12 +232,12 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
             }
 
             WebSocketClient webSocketClient = new WebSocketClient(uri, headers);
-            WebSocketService webSocketService = new WebSocketService(webSocketClient, false);
-            try {
-                webSocketService.connect();
-            } catch (ConnectException e) {
-                throw new IllegalStateException(String.format("Can't connect to ws: %s", nodeUrl), e);
-            }
+            WebSocketService webSocketService = new WebSocketService(webSocketClient, true);
+
+            BlockchainWebsocketHelper blockchainWebsocketHelper = new BlockchainWebsocketHelper(webSocketClient, webSocketService, WEBSOCKET_RECONNECT_TIMEOUT_SECONDS);
+
+            blockchainWebsocketHelper.connect();
+
             service = webSocketService;
         } else {
             throw new IllegalArgumentException(String.format("Invalid node address: %s", nodeUrl));

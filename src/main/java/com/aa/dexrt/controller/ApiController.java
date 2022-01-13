@@ -32,7 +32,7 @@ public class ApiController {
 
     @GetMapping("/quotes")
     public List<DexPriceResponse> getQuotes(@RequestParam("token_id") String tokenId, @RequestParam("currency_token_id") String currencyTokenId,
-                                      @RequestParam("amount") List<Double> amounts,
+                                      @RequestParam("amounts") List<Double> amounts,
                                       @RequestParam(name = "offer_side", required = false, defaultValue = "0") int offerSide,
                                       @RequestParam("dex_token_id") String dexTokenId) {
         List<DexPriceResponse> result = new ArrayList<>(amounts.size());
