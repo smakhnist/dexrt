@@ -217,7 +217,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
                     return response.request().newBuilder().header("Authorization", credential).build();
                 });
             }
-            service = new HttpService(nodeUrl, clientBuilder.build(), true);
+            service = new HttpService(nodeUrl, clientBuilder.build(), false);
 
         } else if (nodeUrl.startsWith("ws")) {
             Map<String, String> headers = new HashMap<>();
@@ -232,7 +232,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
             }
 
             WebSocketClient webSocketClient = new WebSocketClient(uri, headers);
-            WebSocketService webSocketService = new WebSocketService(webSocketClient, true);
+            WebSocketService webSocketService = new WebSocketService(webSocketClient, false);
 
             BlockchainWebsocketHelper blockchainWebsocketHelper = new BlockchainWebsocketHelper(webSocketClient, webSocketService, WEBSOCKET_RECONNECT_TIMEOUT_SECONDS);
 
