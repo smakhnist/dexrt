@@ -33,6 +33,7 @@ import org.web3j.protocol.http.HttpService;
 import org.web3j.protocol.websocket.WebSocketClient;
 import org.web3j.protocol.websocket.WebSocketService;
 import org.web3j.tx.gas.StaticGasProvider;
+import org.web3j.utils.Numeric;
 
 @Service
 @Profile("!local-stub")
@@ -43,6 +44,8 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
     private final static int MAX_LEN_ROUTE = 1;
 
     private final static int WEBSOCKET_RECONNECT_TIMEOUT_SECONDS = 5;
+
+    private final static int MAX_UNSYNCED_BLOCKS = 10;
 
     private DexAbiProvider dexAbiProvider;
     private Credentials credentials;
@@ -80,8 +83,19 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
         }catch (Exception e) {
             return false;
         }
+
+        
         EthSyncing.Result syncResult = ethSyncing.getResult();
-        return !syncResult.isSyncing();
+        if (syncResult.isSyncing()) {
+            EthSyncing.Syncing syncing = (EthSyncing.Syncing) syncResult;
+            long highsetBlock = Numeric.decodeQuantity(syncing.getHighestBlock()).longValue();
+            long currentBlock = Numeric.decodeQuantity(syncing.getCurrentBlock()).longValue();
+
+            long toSync = highsetBlock - currentBlock;
+            return toSync <= MAX_UNSYNCED_BLOCKS;
+        }else {
+            return true;
+        }
     }
 
     public DexPriceResponse getPrice(String tokenId, String currencyTokenId, double amount, int offerSide, String dexTokenId) {
