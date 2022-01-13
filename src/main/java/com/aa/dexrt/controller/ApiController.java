@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.aa.dexrt.api.DexOfferRT;
+import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.service.blockchain.BlockchainPriceService;
 import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
 import lombok.RequiredArgsConstructor;
@@ -17,10 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ApiController {
     private final BlockchainPriceService blockchainPriceService;
+    private final RTFeedPublisher rtFeedPublisher;
 
     @GetMapping("health-check")
     public boolean getHealthCheck() {
-        return blockchainPriceService.isAlive();
+        return rtFeedPublisher.isAlive();
     }
 
     @GetMapping("/quote")
