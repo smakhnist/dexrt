@@ -14,6 +14,9 @@ public class InstrumentRequest {
     @JsonProperty(value = "pair", required = true)
     private String pair;
 
+    @JsonProperty(value = "dex", required = true)
+    private String dex;
+
     @JsonProperty(value = "tokenId", required = true)
     private String tokenId;
 
