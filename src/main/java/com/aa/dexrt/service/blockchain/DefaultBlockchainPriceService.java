@@ -1,6 +1,7 @@
 package com.aa.dexrt.service.blockchain;
 
 import java.math.BigInteger;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -245,12 +246,14 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
                 throw new IllegalArgumentException(String.format("Invalid ws address: %s", nodeUrl), e);
             }
 
-            WebSocketClient webSocketClient = new WebSocketClient(uri, headers);
+            BlockchainWebSocketClient webSocketClient = new BlockchainWebSocketClient(uri, headers, WEBSOCKET_RECONNECT_TIMEOUT_SECONDS);
             WebSocketService webSocketService = new WebSocketService(webSocketClient, false);
 
-            BlockchainWebsocketHelper blockchainWebsocketHelper = new BlockchainWebsocketHelper(webSocketClient, webSocketService, WEBSOCKET_RECONNECT_TIMEOUT_SECONDS);
-
-            blockchainWebsocketHelper.connect();
+            try {
+                webSocketService.connect();
+            }catch (ConnectException e) {
+                throw new IllegalStateException(String.format("Can't connect to ws: %s", nodeUrl), e);
+            }
 
             service = webSocketService;
         } else {

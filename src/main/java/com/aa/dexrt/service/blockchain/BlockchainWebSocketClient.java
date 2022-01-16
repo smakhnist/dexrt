@@ -57,19 +57,18 @@ public class BlockchainWebSocketClient extends WebSocketClient {
     @Override
     public void close() {
         super.close();
-        if (isClosed.compareAndSet(false, true)) {
-            ScheduledFuture<?> reconnectFuture = reconnectFutureRef.getAndSet(null);
-            if (reconnectFuture != null) {
-                reconnectFuture.cancel(true);
-            }
-            reconnectExecutor.shutdown();
-        }
     }
 
     @Override
     public void onClose(int code, String reason, boolean remote) {
         if (remote || code != CloseFrame.NORMAL) {
             doReconnect();
+        }else if (isClosed.compareAndSet(false, true)) {
+            ScheduledFuture<?> reconnectFuture = reconnectFutureRef.getAndSet(null);
+            if (reconnectFuture != null) {
+                reconnectFuture.cancel(true);
+            }
+            reconnectExecutor.shutdown();
         }
         super.onClose(code, reason, remote);
     }
