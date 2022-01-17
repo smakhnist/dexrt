@@ -6,7 +6,9 @@ import java.util.List;
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.service.blockchain.BlockchainPriceService;
 import com.aa.dexrt.service.blockchain.entity.DexPriceResponse;
+import com.aa.dexrt.service.exception.BlockchainDataRetrievalException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/dexrt/api")
 @RequiredArgsConstructor
+@Slf4j
 public class ApiController {
     private final BlockchainPriceService blockchainPriceService;
 
@@ -37,8 +40,12 @@ public class ApiController {
                                       @RequestParam("dex_token_id") String dexTokenId) {
         List<DexPriceResponse> result = new ArrayList<>(amounts.size());
         for (Double amount : amounts) {
-            DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, offerSide, dexTokenId);
-            result.add(dexPriceResponse);
+            try {
+                DexPriceResponse dexPriceResponse = blockchainPriceService.getPrice(tokenId, currencyTokenId, amount, offerSide, dexTokenId);
+                result.add(dexPriceResponse);
+            }catch (BlockchainDataRetrievalException e) {
+                log.error(String.format("Can't get price for amount: %s", amount), e);
+            }
         }
         return result;
     }
