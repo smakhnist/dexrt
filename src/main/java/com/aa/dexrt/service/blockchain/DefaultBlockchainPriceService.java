@@ -195,7 +195,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
 
         if (bestPath == null) {
             // can't get price for any path
-            throw new BlockchainDataRetrievalException(String.format("Can not get bid price from %s to %s", tokenId, currencyTokenId));
+            throw new BlockchainDataRetrievalException(String.format("Can not get bid price from %s to %s. For dex:%s", tokenId, currencyTokenId, dexTokenId));
         }
 
         return new BestPriceResponse(bestPath, bestBid);
