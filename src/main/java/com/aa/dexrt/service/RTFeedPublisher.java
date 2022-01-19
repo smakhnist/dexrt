@@ -76,12 +76,12 @@ public class RTFeedPublisher {
                 if (blockchainPriceService.isAlive()) {
                     isAlive = true;
                     if (aliveCheckAttempt > 0) {
-                        log.error("Node alive now");
+                        log.info("Node alive now");
                     }
                     aliveCheckAttempt = 0;
                 } else {
                     if (aliveCheckAttempt <= 0) {
-                        log.error("Node isn't alive");
+                        log.warn("Node isn't alive");
                     }
                     ++aliveCheckAttempt;
                     if (isAlive && aliveCheckAttempt > 300) { // > 30 sec
