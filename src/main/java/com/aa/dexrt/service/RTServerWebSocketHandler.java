@@ -70,6 +70,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
                     .tokenId(instrumentRequest.getTokenId())
                     .quoteCurrencyTokenId(instrumentRequest.getQuoteCurrencyTokenId())
                     .amount(instrumentRequest.getAmount())
+                    .dex(instrumentRequest.getDex())
                     .dexTokenId(instrumentRequest.getDexTokenId());
 
             subscriptionItems.add(subscriptionItemBuilder.build());

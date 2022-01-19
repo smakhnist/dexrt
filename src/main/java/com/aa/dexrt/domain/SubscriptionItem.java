@@ -13,4 +13,5 @@ public class SubscriptionItem {
     private double amount;
     private String quoteCurrencyTokenId;
     private String dexTokenId;
+    private String dex;
 }

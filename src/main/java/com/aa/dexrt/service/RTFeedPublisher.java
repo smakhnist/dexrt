@@ -75,9 +75,14 @@ public class RTFeedPublisher {
 
                 if (blockchainPriceService.isAlive()) {
                     isAlive = true;
+                    if (aliveCheckAttempt > 0) {
+                        log.info("Node alive now");
+                    }
                     aliveCheckAttempt = 0;
                 } else {
-                    log.error("Node isn't alive");
+                    if (aliveCheckAttempt <= 0) {
+                        log.warn("Node isn't alive");
+                    }
                     ++aliveCheckAttempt;
                     if (isAlive && aliveCheckAttempt > 300) { // > 30 sec
                         isAlive = false;
@@ -310,19 +315,11 @@ public class RTFeedPublisher {
     }
 
     private void respondToSession(SubscriptionItem subscriptionItem, DexPriceResponse dexPriceResponse, WebSocketSession session) throws IOException {
-        SubscriptionItem oppositeItem = SubscriptionItem.builder()
-                .amount(subscriptionItem.getAmount())
-                .pair(subscriptionItem.getPair())
-                .quoteCurrencyTokenId(subscriptionItem.getQuoteCurrencyTokenId())
-                .tokenId(subscriptionItem.getTokenId())
-                .dexTokenId(subscriptionItem.getDexTokenId())
-                .build();
-        DexPriceResponse lastOppositeDexPriceResponse = lastResponseCache.get(oppositeItem);
-
         DexOfferRT dexOfferRT = DexOfferRT.builder()
                 .pair(subscriptionItem.getPair())
-                .ask(lastOppositeDexPriceResponse.getAskPrice())
-                .bid(lastOppositeDexPriceResponse.getBidPrice())
+                .dex(subscriptionItem.getDex())
+                .ask(dexPriceResponse.getAskPrice())
+                .bid(dexPriceResponse.getBidPrice())
                 .amount(subscriptionItem.getAmount())
                 .time(dexPriceResponse.getTime())
                 .build();
