@@ -110,7 +110,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             lastClientPong = System.currentTimeMillis();
 
             schuduledPingHandler.scheduleAtFixedRate(() -> {
-                if ((System.currentTimeMillis() - lastClientPong) > DISCONNECT_AFTER_NO_PONG_SECONDS * 60) {
+                if ((System.currentTimeMillis() - lastClientPong) > DISCONNECT_AFTER_NO_PONG_SECONDS * 60 * 1000) {
                     log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_AFTER_NO_PONG_SECONDS));
                     try {
                         session.close(CloseStatus.SESSION_NOT_RELIABLE);
