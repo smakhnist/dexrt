@@ -113,7 +113,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
                 if ((System.currentTimeMillis() - lastClientPong) > DISCONNECT_AFTER_NO_PONG_SECONDS * 60) {
                     log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_AFTER_NO_PONG_SECONDS));
                     try {
-                        session.close();
+                        session.close(CloseStatus.SESSION_NOT_RELIABLE);
                     } catch (Exception e) {
                         log.error("Exception duting close session", e);
                     }
