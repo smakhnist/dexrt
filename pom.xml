@@ -30,9 +30,6 @@
             <scope>provided</scope>
         </dependency>
 
-
-
-
         <dependency>
             <groupId>com.aa</groupId>
             <artifactId>aa-loggly</artifactId>
