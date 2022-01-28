@@ -76,7 +76,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             subscriptionItems.add(subscriptionItemBuilder.build());
         }
 
-        publisher.addSession(subscriptionItems, session);
+        publisher.addSession(subscriptionItems, session, requestVO.getClientTokenId());
     }
 
     @Override
