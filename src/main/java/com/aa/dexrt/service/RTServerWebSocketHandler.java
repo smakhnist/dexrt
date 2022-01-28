@@ -34,7 +34,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final RTFeedPublisher publisher;
 
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
-    private final ScheduledExecutorService schuduledPingHandler = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledExecutorService schuduledPingHandler;
 
     private long lastClientPong;
 
@@ -108,7 +108,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             RTWelcomeMessage welcomeMessage = RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0").build();
             session.sendMessage(RTServerUtil.toTextMessage(welcomeMessage));
             lastClientPong = System.currentTimeMillis();
-
+            schuduledPingHandler = Executors.newSingleThreadScheduledExecutor();
             schuduledPingHandler.scheduleAtFixedRate(() -> {
                 if ((System.currentTimeMillis() - lastClientPong) > DISCONNECT_AFTER_NO_PONG_SECONDS * 60 * 1000) {
                     log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_AFTER_NO_PONG_SECONDS));
