@@ -34,7 +34,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final RTFeedPublisher publisher;
 
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
-    private final ScheduledExecutorService schuduledPingHandler = Executors.newScheduledThreadPool(1);
+    private final ScheduledExecutorService schuduledPingHandler = Executors.newSingleThreadScheduledExecutor();
 
     private long lastClientPong;
 
