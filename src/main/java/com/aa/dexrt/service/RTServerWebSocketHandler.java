@@ -2,7 +2,6 @@ package com.aa.dexrt.service;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,7 +38,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
     private long lastClientPong;
 
-    private static final int DISCONNECT_CLIENT_AFTER_SILENCE_SECONDS = 10;
+    private static final int DISCONNECT_AFTER_NO_PONG_SECONDS = 30;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -111,8 +110,8 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             lastClientPong = System.currentTimeMillis();
 
             schuduledPingHandler.scheduleAtFixedRate(() -> {
-                if (System.currentTimeMillis() - lastClientPong > DISCONNECT_CLIENT_AFTER_SILENCE_SECONDS * 60) {
-                    log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_CLIENT_AFTER_SILENCE_SECONDS));
+                if ((System.currentTimeMillis() - lastClientPong) > DISCONNECT_AFTER_NO_PONG_SECONDS * 60) {
+                    log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_AFTER_NO_PONG_SECONDS));
                     try {
                         session.close();
                     } catch (Exception e) {
@@ -127,7 +126,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
                     }
                 }
 
-            }, 1, 1, TimeUnit.SECONDS);
+            }, 10, 10, TimeUnit.SECONDS);
 
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);
