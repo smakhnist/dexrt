@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
@@ -36,14 +37,15 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService schuduledPingHandler = Executors.newScheduledThreadPool(1);
 
-    private long lastClientPing;
+    private long lastClientPong;
+
+    private static final int DISCONNECT_CLIENT_AFTER_SILENCE_SECONDS = 10;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
 
     @Override
     public void handleTextMessage(WebSocketSession session, TextMessage message) {
-        System.out.println(message.getPayload());
         DexrtRequest requestVO = getRequest(session, message);
         if (requestVO == null) {
             return;
@@ -87,27 +89,46 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
+    public void handlePongMessage(WebSocketSession session, PongMessage message) throws Exception {
+        lastClientPong = System.currentTimeMillis();
+    }
+
+    @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         try {
             publisher.removeSession(session);
+            schuduledPingHandler.shutdown();
         } catch (Exception e) {
             log.error("Unexpected error on afterConnectionClosed(): {}", e.getMessage(), e);
         }
     }
 
     @Override
-    public void afterConnectionEstablished(WebSocketSession session) {
+    public void afterConnectionEstablished(WebSocketSession session){
         try {
             RTWelcomeMessage welcomeMessage = RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0").build();
             session.sendMessage(RTServerUtil.toTextMessage(welcomeMessage));
+            lastClientPong = System.currentTimeMillis();
+
             schuduledPingHandler.scheduleAtFixedRate(() -> {
-                try {
-                    session.sendMessage(new PingMessage());
-                } catch (Exception e) {
-                    log.error("Error during send ping message");
+                if (System.currentTimeMillis() - lastClientPong > DISCONNECT_CLIENT_AFTER_SILENCE_SECONDS * 60) {
+                    log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_CLIENT_AFTER_SILENCE_SECONDS));
+                    try {
+                        session.close();
+                    } catch (Exception e) {
+                        log.error("Exception duting close session", e);
+                    }
+
+                } else {
+                    try {
+                        session.sendMessage(new PingMessage());
+                    } catch (Exception e) {
+                        log.error("Error during send ping message", e);
+                    }
                 }
 
             }, 1, 1, TimeUnit.SECONDS);
+
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);
         }
