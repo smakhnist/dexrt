@@ -305,6 +305,9 @@ public class RTFeedPublisher {
         Set<WebSocketSession> webSocketSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
         synchronized (webSocketSessions) { // yes. while iterating we must synchronize with list being modified in removeSession() from another thread
             for (WebSocketSession session : webSocketSessions) {
+                if (!session.isOpen()) {
+                    log.info("SESSION NOT OPEN");
+                }
                 try {
                     respondToSession(subscriptionItem, feedItem, session);
                 } catch (Exception e) {
