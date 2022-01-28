@@ -47,7 +47,6 @@ public class RTFeedPublisher {
 
     private final BlockchainPriceService blockchainPriceService;
 
-    private final Map<String, WebSocketSession> clientToSessionMap = new HashMap<>();
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
 
@@ -259,16 +258,9 @@ public class RTFeedPublisher {
         }
     }
 
-    public void addSession(List<SubscriptionItem> items, WebSocketSession session, String clientId) {
+    public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
         if (isRunning.get() && isAlive) { // do not accept new sessions if engine not running or isn't alive
-            WebSocketSession existingSession = clientToSessionMap.get(clientId);
-            if (existingSession  != null) {
-                log.warn(String.format("Session for client id %s already exists. Close old session", clientId));
-                removeSession(existingSession);
-            }
-
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
-            clientToSessionMap.put(clientId, session);
             for (SubscriptionItem item : items) {
                 sessionIdToItems.get(session.getId()).add(item);
                 sessionsMap.putIfAbsent(item,
@@ -295,7 +287,6 @@ public class RTFeedPublisher {
         }
 
         sessionIdToItems.remove(session.getId());
-        clientToSessionMap.values().remove(session);
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
