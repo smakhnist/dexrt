@@ -68,6 +68,10 @@
             <version>${web3j.version}</version>
         </dependency>
 
+        <!--
+        This dependency is required in order to make working http endpoint nodes.
+        Solution source: https://github.com/web3j/web3j/issues/1271
+        -->
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>okhttp</artifactId>
