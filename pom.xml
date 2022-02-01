@@ -16,6 +16,7 @@
 
         <aa-loggly.version>0.0.1</aa-loggly.version>
         <web3j.version>5.0.0</web3j.version>
+        <okhttp3.version>4.9.1</okhttp3.version>
     </properties>
 
     <groupId>com.aa</groupId>
@@ -65,6 +66,16 @@
             <groupId>org.web3j</groupId>
             <artifactId>abi</artifactId>
             <version>${web3j.version}</version>
+        </dependency>
+
+        <!--
+        This dependency is required in order to make working http endpoint nodes.
+        Solution source: https://github.com/web3j/web3j/issues/1271
+        -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp</artifactId>
+            <version>${okhttp3.version}</version>
         </dependency>
 
         <!-- test frameworks dependencies -->

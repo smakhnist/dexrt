@@ -2,10 +2,13 @@ package com.aa.dexrt.service;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import com.aa.dexrt.api.RTErrorMessage;
 import com.aa.dexrt.api.RTSystemTaskMessage;
@@ -20,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
@@ -32,8 +37,9 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private final ClientSessionDisconnectMonitor clientSessionDisconnectMonitor = new ClientSessionDisconnectMonitor();
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Override
     public void handleTextMessage(WebSocketSession session, TextMessage message) {
@@ -80,8 +86,14 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
+    public void handlePongMessage(WebSocketSession session, PongMessage message) throws Exception {
+        clientSessionDisconnectMonitor.onPong(session);
+    }
+
+    @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         try {
+            clientSessionDisconnectMonitor.onClose(session);
             publisher.removeSession(session);
         } catch (Exception e) {
             log.error("Unexpected error on afterConnectionClosed(): {}", e.getMessage(), e);
@@ -89,10 +101,11 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
-    public void afterConnectionEstablished(WebSocketSession session) {
+    public void afterConnectionEstablished(WebSocketSession session){
         try {
             RTWelcomeMessage welcomeMessage = RTWelcomeMessage.builder().welcomeInfo("Welcome to the Dex Realtime API").version("1.0").build();
             session.sendMessage(RTServerUtil.toTextMessage(welcomeMessage));
+            clientSessionDisconnectMonitor.onConnect(session);
         } catch (IOException e) {
             log.error("Error on sending welcome message to client", e);
         }
@@ -141,6 +154,50 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
             } catch (Exception e) {
                 log.warn("Unable process client's system request: {}\n\terror: {}", clientRequestVO.toString(), e.getMessage());
             }
+        }
+    }
+
+    private static class ClientSessionDisconnectMonitor {
+        private static final int DISCONNECT_AFTER_NO_PONG_SECONDS = 30;
+
+        private final Map<String, ScheduledExecutorService> scheduledPingHandlersMap = new HashMap<>();
+
+        private final Map<String, Long> lastClientPongMap = new HashMap<>();
+
+        public void onConnect(WebSocketSession session) {
+            lastClientPongMap.put(session.getId(), System.currentTimeMillis());
+            ScheduledExecutorService scheduledExecutorService = Executors.newSingleThreadScheduledExecutor();
+            scheduledExecutorService.scheduleAtFixedRate(() -> {
+                long lastClientPong = lastClientPongMap.get(session.getId());
+                if ((System.currentTimeMillis() - lastClientPong) > DISCONNECT_AFTER_NO_PONG_SECONDS * 60 * 1000) {
+                    log.warn(String.format("Client did not send pong more than %s seconds. Close the session", DISCONNECT_AFTER_NO_PONG_SECONDS));
+                    try {
+                        session.close(CloseStatus.SESSION_NOT_RELIABLE);
+                    } catch (Exception e) {
+                        log.error("Exception duting close session", e);
+                    }
+
+                } else {
+                    try {
+                        session.sendMessage(new PingMessage());
+                    } catch (Exception e) {
+                        log.error("Error during send ping message", e);
+                    }
+                }
+
+            }, 10, 10, TimeUnit.SECONDS);
+
+            scheduledPingHandlersMap.put(session.getId(), scheduledExecutorService);
+        }
+
+        public void onClose(WebSocketSession session) {
+            String sessionId = session.getId();
+            scheduledPingHandlersMap.remove(sessionId).shutdown();
+            lastClientPongMap.remove(sessionId);
+        }
+
+        public void onPong(WebSocketSession session) {
+            lastClientPongMap.put(session.getId(), System.currentTimeMillis());
         }
     }
 }
