@@ -29,8 +29,6 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-import javax.annotation.PostConstruct;
-
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -40,8 +38,6 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private final ExecutorService systemRequestsHandler = Executors.newSingleThreadExecutor();
 
     private final ClientSessionDisconnectMonitor clientSessionDisconnectMonitor = new ClientSessionDisconnectMonitor();
-
-    private static final int DISCONNECT_AFTER_NO_PONG_SECONDS = 30;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -161,10 +157,12 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private class ClientSessionDisconnectMonitor {
-        private Map<String, ScheduledExecutorService> schuduledPingHandlersMap = new HashMap<>();
+    private static class ClientSessionDisconnectMonitor {
+        private static final int DISCONNECT_AFTER_NO_PONG_SECONDS = 30;
 
-        private Map<String, Long> lastClientPongMap = new HashMap();
+        private final Map<String, ScheduledExecutorService> scheduledPingHandlersMap = new HashMap<>();
+
+        private final Map<String, Long> lastClientPongMap = new HashMap<>();
 
         public void onConnect(WebSocketSession session) {
             lastClientPongMap.put(session.getId(), System.currentTimeMillis());
@@ -189,14 +187,12 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
             }, 10, 10, TimeUnit.SECONDS);
 
-            schuduledPingHandlersMap.put(session.getId(), scheduledExecutorService);
+            scheduledPingHandlersMap.put(session.getId(), scheduledExecutorService);
         }
 
         public void onClose(WebSocketSession session) {
             String sessionId = session.getId();
-            schuduledPingHandlersMap.get(sessionId).shutdown();
-
-            schuduledPingHandlersMap.remove(sessionId);
+            scheduledPingHandlersMap.remove(sessionId).shutdown();
             lastClientPongMap.remove(sessionId);
         }
 
