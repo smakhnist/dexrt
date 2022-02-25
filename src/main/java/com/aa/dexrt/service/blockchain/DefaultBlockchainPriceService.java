@@ -46,7 +46,7 @@ public class DefaultBlockchainPriceService implements BlockchainPriceService {
 
     private final static int WEBSOCKET_RECONNECT_TIMEOUT_SECONDS = 5;
 
-    private final static int MAX_UNSYNCED_BLOCKS = 10;
+    private final static int MAX_UNSYNCED_BLOCKS = 0;
 
     private DexAbiProvider dexAbiProvider;
     private Credentials credentials;
