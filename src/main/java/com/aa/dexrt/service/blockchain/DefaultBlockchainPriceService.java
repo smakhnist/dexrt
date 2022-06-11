@@ -40,6 +40,7 @@ import org.web3j.utils.Numeric;
 @Profile("!local-stub")
 @RequiredArgsConstructor
 @Slf4j
+@Deprecated
 public class DefaultBlockchainPriceService implements BlockchainPriceService {
 
     private final static int MAX_LEN_ROUTE = 1;
