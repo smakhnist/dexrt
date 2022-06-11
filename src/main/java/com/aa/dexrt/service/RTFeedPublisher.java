@@ -142,7 +142,7 @@ public class RTFeedPublisher {
                         long iterationTime = iterationStopWatch.stop();
                         healthMonitor.getCurrentFullIterationTime().set(iterationTime);
                         healthMonitor.getMaxFullIterationTime().accumulateAndGet(iterationTime, Math::max);
-                        healthMonitor.getAvgFullIterationTime().accumulateAngGet(iterationTime);
+                        healthMonitor.getAvgFullIterationTime().addAngGet(iterationTime);
 
                         updateActiveOptimizationJobIfAny(subscriptionItems.size(), iterationExceptionsCounter, iterationTime);
                     }
@@ -169,7 +169,7 @@ public class RTFeedPublisher {
                     try {
                         long currentConcurrentCallsAmount = healthMonitor.getCurrentConcurrentCallsAmount().incrementAndGet();
                         healthMonitor.getMaxConcurrentCallsAmount().accumulateAndGet(currentConcurrentCallsAmount, Math::max);
-                        healthMonitor.getAvgConcurrentCallsAmount().accumulateAngGet(currentConcurrentCallsAmount);
+                        healthMonitor.getAvgConcurrentCallsAmount().addAngGet(currentConcurrentCallsAmount);
 
                         StopWatch singleCallStopWatch = new StopWatch();
                         try {
@@ -196,7 +196,7 @@ public class RTFeedPublisher {
                         long singleCallTime = singleCallStopWatch.stop();
                         healthMonitor.getCurrentDexPriceAPICallTime().set(singleCallTime);
                         healthMonitor.getMaxDexPriceAPICallTime().accumulateAndGet(singleCallTime, Math::max);
-                        healthMonitor.getAvgDexPriceAPICallTime().accumulateAngGet(singleCallTime);
+                        healthMonitor.getAvgDexPriceAPICallTime().addAngGet(singleCallTime);
 
                     } catch (Exception e) {
                         healthMonitor.getCallExceptionAmount().incrementAndGet();

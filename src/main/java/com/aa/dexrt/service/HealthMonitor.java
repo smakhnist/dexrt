@@ -3,6 +3,7 @@ package com.aa.dexrt.service;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.aa.dexrt.util.AtomicAverage;
+import com.aa.dexrt.util.CurrMaxAvg;
 import lombok.Getter;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +24,12 @@ public class HealthMonitor {
 
     private final AtomicLong errorResponseAmount = new AtomicLong();
     private final AtomicLong callExceptionAmount = new AtomicLong();
+
+    private final AtomicLong lastDexPriceServiceUpdateTime = new AtomicLong();
+
+    private final CurrMaxAvg dexQuotesCallTime = new CurrMaxAvg();
+    private final CurrMaxAvg dexQuotesCallTotalTime = new CurrMaxAvg();
+    private final CurrMaxAvg dexQuotesPoolQueueSize = new CurrMaxAvg();
 
     public HealthMonitor reset() {
         currentConcurrentCallsAmount.set(0);
