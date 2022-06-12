@@ -19,18 +19,13 @@ import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
-import com.aa.dexrt.exception.BlockChainCalculatePriceException;
-import com.aa.dexrt.exception.BlockChainPriceServiceException;
+import com.aa.dexrt.exception.BlockchainCalculatePriceException;
+import com.aa.dexrt.exception.BlockchainPriceServiceException;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.blockchain.abi.PairAbi;
 import com.aa.dexrt.service.blockchain.abi.providers.FactoryAbiProvider;
 import com.aa.dexrt.service.blockchain.abi.providers.PairAbiProvider;
-import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
-import com.aa.dexrt.service.price.service.entities.Pair;
-import com.aa.dexrt.service.price.service.entities.PriceResponse;
-import com.aa.dexrt.service.price.service.entities.Reserves;
-import com.aa.dexrt.service.price.service.web3j.CustomLogFilter;
 import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.Pair;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
@@ -67,7 +62,7 @@ import org.web3j.utils.Numeric;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class BlockChainPriceService {
+public class BlockchainPriceService {
 
     private final static int MAX_LEN_ROUTE = 1;
 
@@ -158,6 +153,11 @@ public class BlockChainPriceService {
         pathCache.clear();
     }
 
+    public void start() {
+        // todo
+    }
+
+    @Deprecated
     public void start(List<Instrument> instrumentsList) {
         int count = 0;
         DefaultBlockParameter blockFrom;
@@ -218,7 +218,7 @@ public class BlockChainPriceService {
                                 addresses.add(pairTokenId);
                             }
                         } catch (Exception e) {
-                            throw new BlockChainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
+                            throw new BlockchainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
                         }
                     } else {
                         instrumentKeyToPairs.get(instrument.getKey()).add(pairIdToPair.get(pairId1));
@@ -406,7 +406,7 @@ public class BlockChainPriceService {
                     bestBid = price;
                     bestPath = path;
                 }
-            } catch (BlockChainCalculatePriceException e) {
+            } catch (BlockchainCalculatePriceException e) {
                 // no price. skip
 
             } catch (Exception e) {
@@ -442,7 +442,7 @@ public class BlockChainPriceService {
                     bestAsk = price;
                     bestPath = path;
                 }
-            } catch (BlockChainCalculatePriceException e) {
+            } catch (BlockchainCalculatePriceException e) {
                 // no price. skip
             } catch (Exception e) {
                 log.error("Error during get price for {} in {}", tokenId, currencyTokenId, e);
@@ -518,7 +518,7 @@ public class BlockChainPriceService {
 
     private BigInteger[] getAmountsOut(BigInteger weiAmountIn, DexInfo dexInfo, List<String> path) {
         if (path.size() < 2) {
-            throw new BlockChainPriceServiceException("INVALID_PATH");
+            throw new BlockchainPriceServiceException("INVALID_PATH");
         }
 
         BigInteger[] amounts = new BigInteger[path.size()];
@@ -526,7 +526,7 @@ public class BlockChainPriceService {
         for (int i = 0; i < path.size() - 1; i++) {
             Reserves reserves = getReserves(dexInfo, path.get(i), path.get(i + 1));
             if (reserves == null) {
-                throw new BlockChainCalculatePriceException("Pair not exists");
+                throw new BlockchainCalculatePriceException("Pair not exists");
             }
             amounts[i + 1] = getAmountOut(amounts[i], dexInfo, reserves.getReserve0(), reserves.getReserve1());
         }
@@ -536,11 +536,11 @@ public class BlockChainPriceService {
 
     private BigInteger getAmountOut(BigInteger weiAmountIn, DexInfo dexInfo, BigInteger reserveIn, BigInteger reserveOut) {
         if (weiAmountIn.compareTo(BigInteger.valueOf(0)) <= 0) {
-            throw new BlockChainCalculatePriceException("INSUFFICIENT_INPUT_AMOUNT");
+            throw new BlockchainCalculatePriceException("INSUFFICIENT_INPUT_AMOUNT");
         }
 
         if (reserveIn.compareTo(BigInteger.valueOf(0)) <= 0 || reserveOut.compareTo(BigInteger.valueOf(0)) <= 0) {
-            throw new BlockChainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
+            throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
         }
 
         BigInteger amountInWithFee = weiAmountIn.multiply(BigInteger.valueOf(dexInfo.getDexFeeValue()));
@@ -551,7 +551,7 @@ public class BlockChainPriceService {
 
     private BigInteger[] getAmountsIn(BigInteger weiAmountOut, DexInfo dexInfo, List<String> path) {
         if (path.size() < 2) {
-            throw new BlockChainCalculatePriceException("INVALID_PATH");
+            throw new BlockchainCalculatePriceException("INVALID_PATH");
         }
 
         BigInteger[] amounts = new BigInteger[path.size()];
@@ -559,7 +559,7 @@ public class BlockChainPriceService {
         for (int i = path.size() - 1; i > 0; i--) {
             Reserves reserves = getReserves(dexInfo, path.get(i - 1), path.get(i));
             if (reserves == null) {
-                throw new BlockChainCalculatePriceException("Pair not exists");
+                throw new BlockchainCalculatePriceException("Pair not exists");
             }
             amounts[i - 1] = getAmountIn(amounts[i], dexInfo, reserves.getReserve0(), reserves.getReserve1());
         }
@@ -569,11 +569,11 @@ public class BlockChainPriceService {
 
     private BigInteger getAmountIn(BigInteger weiAmountOut, DexInfo dexInfo, BigInteger reserveIn, BigInteger reserveOut) {
         if (weiAmountOut.compareTo(BigInteger.valueOf(0)) <= 0) {
-            throw new BlockChainCalculatePriceException("INSUFFICIENT_OUTPUT_AMOUNT");
+            throw new BlockchainCalculatePriceException("INSUFFICIENT_OUTPUT_AMOUNT");
         }
 
         if (reserveIn.compareTo(BigInteger.valueOf(0)) <= 0 || reserveOut.compareTo(BigInteger.valueOf(0)) <= 0) {
-            throw new BlockChainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
+            throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
         }
 
         BigInteger numerator = reserveIn.multiply(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeBase()));

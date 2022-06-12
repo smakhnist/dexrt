@@ -73,11 +73,8 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
             SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
                     .pair(instrumentRequest.getPair())
-                    .tokenId(instrumentRequest.getTokenId())
-                    .quoteCurrencyTokenId(instrumentRequest.getQuoteCurrencyTokenId())
                     .amount(instrumentRequest.getAmount())
-                    .dex(instrumentRequest.getDex())
-                    .dexTokenId(instrumentRequest.getDexTokenId());
+                    .dex(instrumentRequest.getDex());
 
             subscriptionItems.add(subscriptionItemBuilder.build());
         }
