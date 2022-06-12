@@ -84,7 +84,7 @@ public class RTFeedPublisher {
                 blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
                     @Override
                     public void onPriceUpdate(InstrumentKey instrumentKey) {
-                        Instrument instrument = instrumentService.getInstrument(instrumentKey);
+                        Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
                         // new instance cause keyToSubscriptionItems list values are mutable on removeSession()
                         List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));

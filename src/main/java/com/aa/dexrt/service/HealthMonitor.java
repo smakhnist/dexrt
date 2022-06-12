@@ -20,6 +20,8 @@ public class HealthMonitor {
         dexQuotesCallTime.reset();
         dexQuotesCallTotalTime.reset();
         dexQuotesPoolQueueSize.reset();
+
+        lastDexPriceServiceUpdateTime.set(0);
         return this;
     }
 }

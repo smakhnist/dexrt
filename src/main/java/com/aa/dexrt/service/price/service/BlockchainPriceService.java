@@ -21,6 +21,7 @@ import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.exception.BlockchainCalculatePriceException;
 import com.aa.dexrt.exception.BlockchainPriceServiceException;
+import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.blockchain.abi.PairAbi;
@@ -103,6 +104,7 @@ public class BlockchainPriceService {
     @Value("${binarb.dex.price.executor.pool.size:1}")
     private int DEX_PRICE_EXECUTOR_POOL_SIZE;
 
+    private final InstrumentService instrumentService;
     private final TokenInfoService tokenInfoService;
 
     private IPriceUpdateListener priceUpdateListener;
@@ -154,11 +156,7 @@ public class BlockchainPriceService {
     }
 
     public void start() {
-        // todo
-    }
-
-    @Deprecated
-    public void start(List<Instrument> instrumentsList) {
+        List<Instrument> instrumentsList = instrumentService.loadInstruments();
         int count = 0;
         DefaultBlockParameter blockFrom;
         DefaultBlockParameter blockTo;
