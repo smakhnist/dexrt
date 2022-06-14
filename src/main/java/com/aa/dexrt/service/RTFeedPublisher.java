@@ -70,7 +70,7 @@ public class RTFeedPublisher {
                         log.warn("Node isn't alive");
                     }
                     ++aliveCheckAttempt;
-                    if (isAlive && aliveCheckAttempt > 300) { // > 30 sec
+                    if (isAlive && aliveCheckAttempt > 1200) { // > 120 sec
                         isAlive = false;
                         log.info("Closing all {} active sessions", sessionIdToItems.size());
                         closeAllSessions();
