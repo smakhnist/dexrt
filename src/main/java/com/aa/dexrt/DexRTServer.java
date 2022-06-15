@@ -17,7 +17,6 @@ public class DexRTServer implements WebSocketConfigurer {
 
     @Autowired
     private RTFeedPublisher rtFeedPublisher;
-
     @Bean
     RTServerWebSocketHandler handler() {
         return new RTServerWebSocketHandler(rtFeedPublisher);

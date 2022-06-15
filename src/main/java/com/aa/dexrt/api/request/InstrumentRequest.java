@@ -17,15 +17,6 @@ public class InstrumentRequest {
     @JsonProperty(value = "dex", required = true)
     private String dex;
 
-    @JsonProperty(value = "tokenId", required = true)
-    private String tokenId;
-
-    @JsonProperty(value = "quoteCurrencyTokenId", required = true)
-    private String quoteCurrencyTokenId;
-
     @JsonProperty(value = "amount", required = true)
     private double amount;
-
-    @JsonProperty(value = "dexTokenId", required = true)
-    private String dexTokenId;
 }

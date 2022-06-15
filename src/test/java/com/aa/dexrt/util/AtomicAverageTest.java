@@ -7,12 +7,12 @@ public class AtomicAverageTest {
     @Test
     public void test() {
         AtomicAverage atomicAverage = new AtomicAverage();
-        atomicAverage.accumulateAngGet(1);
-        atomicAverage.accumulateAngGet(2);
-        atomicAverage.accumulateAngGet(3);
+        atomicAverage.addAngGet(1);
+        atomicAverage.addAngGet(2);
+        atomicAverage.addAngGet(3);
         Assertions.assertEquals(2.0, atomicAverage.get());
-        atomicAverage.accumulateAngGet(4);
-        atomicAverage.accumulateAngGet(5);
+        atomicAverage.addAngGet(4);
+        atomicAverage.addAngGet(5);
         Assertions.assertEquals(3.0, atomicAverage.get());
     }
 }

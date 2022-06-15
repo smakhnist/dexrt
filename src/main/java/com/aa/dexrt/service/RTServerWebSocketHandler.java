@@ -72,12 +72,9 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
         for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
             SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
-                    .pair(instrumentRequest.getPair())
-                    .tokenId(instrumentRequest.getTokenId())
-                    .quoteCurrencyTokenId(instrumentRequest.getQuoteCurrencyTokenId())
-                    .amount(instrumentRequest.getAmount())
                     .dex(instrumentRequest.getDex())
-                    .dexTokenId(instrumentRequest.getDexTokenId());
+                    .pair(instrumentRequest.getPair())
+                    .amount(instrumentRequest.getAmount());
 
             subscriptionItems.add(subscriptionItemBuilder.build());
         }
@@ -116,6 +113,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         try {
             result = OBJECT_MAPPER.readValue(message.getPayload(), DexrtRequest.class);
         } catch (IOException e) {
+            log.error("illegal request", e);
             responseWithError(session, String.format("illegal request: %s", message.getPayload()));
         }
         return result;

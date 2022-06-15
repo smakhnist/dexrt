@@ -41,11 +41,6 @@ public class AdminController {
         return dtoMapper.toDto(healthMonitor.reset(), rtFeedPublisher.getRTFeedPublisherStats());
     }
 
-    @GetMapping("/is-alive")
-    public boolean isAlive() {
-        return rtFeedPublisher.isAlive();
-    }
-
     @PostMapping("/stop")
     public String stop() {
         rtFeedPublisher.stop();

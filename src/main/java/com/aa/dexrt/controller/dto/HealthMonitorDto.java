@@ -1,5 +1,8 @@
 package com.aa.dexrt.controller.dto;
 
+import java.util.Date;
+import java.util.Map;
+
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -10,22 +13,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class HealthMonitorDto {
-    private long currentConcurrentCallsAmount;
-    private long maxConcurrentCallsAmount;
-    private long avgConcurrentCallsAmount;
-
-    private long currentDexPriceAPICallTime;
-    private long maxDexPriceAPICallTime;
-    private long avgDexPriceAPICallTime;
-
-    private long maxFullIterationTime;
-    private long currentFullIterationTime;
-    private long avgFullIterationTime;
-
-    private long errorResponseAmount;
-    private long callExceptionAmount;
+    private CurrMaxAvgDto dexQuotesCallTime;
+    private CurrMaxAvgDto dexQuotesCallTotalTime;
+    private CurrMaxAvgDto dexQuotesPoolQueueSize;
+    private Date lastDexPriceServiceUpdateTime;
 
     private int activeSessions;
     private int subscriptionItems;
-    private int currentPoolSize;
 }

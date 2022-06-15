@@ -15,8 +15,11 @@
         <jenkins.branchName>undefined</jenkins.branchName>
 
         <aa-loggly.version>0.0.1</aa-loggly.version>
-        <web3j.version>5.0.0</web3j.version>
+        <web3j.version>4.9.1</web3j.version>
         <okhttp3.version>4.9.1</okhttp3.version>
+
+        <guava.version>31.0.1-jre</guava.version>
+        <commons-net.version>3.8.0</commons-net.version>
     </properties>
 
     <groupId>com.aa</groupId>
@@ -54,6 +57,18 @@
         <dependency>
             <groupId>org.apache.httpcomponents</groupId>
             <artifactId>httpclient</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>commons-net</groupId>
+            <artifactId>commons-net</artifactId>
+            <version>${commons-net.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <version>${guava.version}</version>
         </dependency>
 
         <dependency>

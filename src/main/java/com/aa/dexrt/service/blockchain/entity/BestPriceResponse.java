@@ -7,6 +7,7 @@ import lombok.Data;
 
 @Data
 @AllArgsConstructor
+@Deprecated
 public class BestPriceResponse {
     List<String> bestPath;
     double bestPrice;

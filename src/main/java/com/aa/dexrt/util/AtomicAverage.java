@@ -13,7 +13,7 @@ public class AtomicAverage {
 
     private final AtomicReference<AvgObject> avgObject = new AtomicReference<>(new AvgObject(0.0, 0));
 
-    public double accumulateAngGet(double d) {
+    public double addAngGet(double d) {
         return avgObject.accumulateAndGet(null, (avgObject, avgObject2) -> {
             avgObject.avg = avgObject.n / (avgObject.n + 1.0) * avgObject.avg + d / (avgObject.n + 1);
             avgObject.n = avgObject.n + 1;

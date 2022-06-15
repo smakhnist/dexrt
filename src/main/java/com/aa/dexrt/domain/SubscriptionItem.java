@@ -9,9 +9,6 @@ import lombok.Data;
 @Builder
 public class SubscriptionItem {
     private String pair;
-    private String tokenId;
-    private double amount;
-    private String quoteCurrencyTokenId;
-    private String dexTokenId;
     private String dex;
+    private double amount;
 }
