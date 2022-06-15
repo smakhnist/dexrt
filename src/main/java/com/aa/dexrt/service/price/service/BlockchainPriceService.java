@@ -101,7 +101,7 @@ public class BlockchainPriceService {
     @Value("${get.time.from.latest.block:false}")
     private boolean TIME_FROM_LATEST_BLOCK;
 
-    @Value("${binarb.dex.price.executor.pool.size:1}")
+    @Value("${binarb.dex.price.executor.pool.size:2}")
     private int DEX_PRICE_EXECUTOR_POOL_SIZE;
 
     private final InstrumentService instrumentService;

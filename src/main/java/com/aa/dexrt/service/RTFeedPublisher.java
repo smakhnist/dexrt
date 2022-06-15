@@ -22,11 +22,10 @@ import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
-import com.aa.dexrt.util.ThreadUtil;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -47,46 +46,16 @@ public class RTFeedPublisher {
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
+    public void start() {
+        if (!isRunning.get()) {
+            blockchainPriceService.start();
+            blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
+                @Override
+                public void onPriceUpdate(InstrumentKey instrumentKey) {
+                    Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
-    @Getter
-    private boolean isAlive;
-
-    private class EngineRunnable implements Runnable {
-
-        @Override
-        public void run() {
-            isRunning.set(true);
-            int aliveCheckAttempt = 0;
-            while (isRunning.get()) {
-
-                if (blockchainPriceService.isAlive()) {
-                    isAlive = true;
-                    if (aliveCheckAttempt > 0) {
-                        log.info("Node alive now");
-                    }
-                    aliveCheckAttempt = 0;
-                } else {
-                    if (aliveCheckAttempt <= 0) {
-                        log.warn("Node isn't alive");
-                    }
-                    ++aliveCheckAttempt;
-                    if (isAlive && aliveCheckAttempt > 1200) { // > 120 sec
-                        isAlive = false;
-                        log.info("Closing all {} active sessions", sessionIdToItems.size());
-                        closeAllSessions();
-                    }
-                    ThreadUtil.safeSleep(100L);
-                    continue;
-                }
-
-                blockchainPriceService.start();
-
-                blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
-                    @Override
-                    public void onPriceUpdate(InstrumentKey instrumentKey) {
-                        Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
-
-                        // new instance cause keyToSubscriptionItems list values are mutable on removeSession()
+                    // new instance cause keyToSubscriptionItems list values are mutable on removeSession()
+                    if (!CollectionUtils.isEmpty(keyToSubscriptionItems.get(instrumentKey))) {
                         List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
 
                         for (SubscriptionItem subscriptionItem : subscriptionItems) {
@@ -104,17 +73,9 @@ public class RTFeedPublisher {
                             }
                         }
                     }
-                });
-            }
-            // close all sessions on engine stop()
-            isAlive = false;
-            closeAllSessions();
-        }
-    }
-
-    public void start() {
-        if (!isRunning.get()) {
-            new Thread(new EngineRunnable()).start();
+                }
+            });
+            isRunning.set(true);
         } else {
             throw new UnsupportedOperationException("Dexrt engine is already running");
         }
@@ -124,21 +85,21 @@ public class RTFeedPublisher {
         try {
             blockchainPriceService.stop();
             isRunning.set(false);
+            closeAllSessions();
         } catch (IOException e) {
             log.error("Error on stopping blockchainPriceService", e);
         }
     }
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
-        if (isRunning.get() && isAlive) { // do not accept new sessions if engine not running or isn't alive
+        if (isRunning.get()) { // do not accept new sessions if engine not running
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
             for (SubscriptionItem item : items) {
                 sessionIdToItems.get(session.getId()).add(item);
                 sessionsMap.putIfAbsent(item,
                         Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
                 sessionsMap.get(item).add(session);
-
-                InstrumentKey instrumentKey = new InstrumentKey(item.getPair(), DexInfo.valueOf(item.getPair()));
+                InstrumentKey instrumentKey = new InstrumentKey(item.getPair(), DexInfo.valueOf(item.getDex()));
                 keyToSubscriptionItems.putIfAbsent(instrumentKey, new ArrayList<>());
                 keyToSubscriptionItems.get(instrumentKey).add(item);
             }
@@ -197,6 +158,8 @@ public class RTFeedPublisher {
                 .dex(subscriptionItem.getDex())
                 .ask(priceResponse.getAskPrice())
                 .bid(priceResponse.getBidPrice())
+                .askPath(priceResponse.getAskPath())
+                .bidPath(priceResponse.getBidPath())
                 .amount(subscriptionItem.getAmount())
                 .time(priceResponse.getTime())
                 .build();

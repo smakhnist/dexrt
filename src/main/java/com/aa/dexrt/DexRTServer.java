@@ -1,5 +1,6 @@
 package com.aa.dexrt;
 
+import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.RTFeedPublisher;
 import com.aa.dexrt.service.RTServerWebSocketHandler;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +18,6 @@ public class DexRTServer implements WebSocketConfigurer {
 
     @Autowired
     private RTFeedPublisher rtFeedPublisher;
-
     @Bean
     RTServerWebSocketHandler handler() {
         return new RTServerWebSocketHandler(rtFeedPublisher);
@@ -29,6 +29,10 @@ public class DexRTServer implements WebSocketConfigurer {
     }
 
     public static void main(String[] args) {
-        SpringApplication.run(DexRTServer.class);
+        try {
+            SpringApplication.run(DexRTServer.class);
+        }catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 }

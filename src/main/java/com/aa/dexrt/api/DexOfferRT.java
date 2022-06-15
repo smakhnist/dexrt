@@ -7,13 +7,14 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
+import java.util.List;
+
 @Getter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
 @ToString
 public class DexOfferRT extends RTMessage {
-
     @JsonProperty(value = "pair")
     private String pair;
 
@@ -31,4 +32,10 @@ public class DexOfferRT extends RTMessage {
 
     @JsonProperty(value = "time")
     private long time;
+
+    @JsonProperty(value = "ask_path")
+    private List<String> askPath;
+
+    @JsonProperty(value = "bid_path")
+    private List<String> bidPath;
 }
