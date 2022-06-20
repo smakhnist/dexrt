@@ -117,7 +117,7 @@ public class BlockchainPriceService {
     private final Map<InstrumentKey, Set<Pair>> instrumentKeyToPairs = new HashMap<>();
     private final Set<InstrumentKey> notSupportedInstruments = new HashSet<>();
 
-    private final List<InstrumentKey> instrumentsUpdated = new ArrayList<>();
+    private final Set<InstrumentKey> instrumentsUpdated = new HashSet<>();
 
     private ThreadPoolExecutor executorService;
 
