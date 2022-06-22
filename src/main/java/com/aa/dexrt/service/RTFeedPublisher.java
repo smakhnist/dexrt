@@ -22,6 +22,7 @@ import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
+import com.aa.ira.common.ntp.NtpDateProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -162,6 +163,7 @@ public class RTFeedPublisher {
                 .bidPath(priceResponse.getBidPath())
                 .amount(subscriptionItem.getAmount())
                 .time(priceResponse.getTime())
+                .departureTime(NtpDateProvider.getAsLong())
                 .build();
         session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
     }
