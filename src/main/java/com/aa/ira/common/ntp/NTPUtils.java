@@ -13,18 +13,36 @@ import java.util.Arrays;
 public final class NTPUtils
 {
     public static final String[] NTP_SERVERS = new String[]{
-            "ntp3.hetzner.net", "ntp2.hetzner.com", "ntp1.hetzner.de",
-
             // google servers below
-            "time.google.com", "time2.google.com ",
+            "time.google.com", "time2.google.com",
             "216.239.35.0", "216.239.35.4",
             "time3.google.com", "time4.google.com",
             "216.239.35.8", "216.239.35.12",
 
-            // misc servers
-            "ntp2.vniiftri.ru",
+            // cloud flare
+            "time.cloudflare.com",
+            "162.159.200.123",
+
+            // microsoft
+            "time.windows.com",
+
+            // apple
+            "time.apple.com",
+            "time1.apple.com",
+            "time2.apple.com",
+
+            // hetzner
+            "ntp3.hetzner.net",
+            "ntp2.hetzner.com",
+            "ntp1.hetzner.de",
+
+            // misc servers (suggested by yandex.ru)
+            "ntp0.NL.net",
+            "clock.isc.org",
             "ntps1-1.cs.tu-berlin.de",
+            "ntp2.vniiftri.ru",
             "ntp.ix.ru"};
+
 
     public static long getOffset() throws NtpException {
         return getOffset(NTP_SERVERS);
