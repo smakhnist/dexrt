@@ -15,6 +15,7 @@
         <jenkins.branchName>undefined</jenkins.branchName>
 
         <aa-loggly.version>0.0.1</aa-loggly.version>
+        <aa-ntp.version>0.0.1</aa-ntp.version>
         <web3j.version>4.9.1</web3j.version>
         <okhttp3.version>4.9.1</okhttp3.version>
 
@@ -40,6 +41,12 @@
         </dependency>
 
         <dependency>
+            <groupId>com.aa</groupId>
+            <artifactId>aa-ntp</artifactId>
+            <version>${aa-ntp.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
@@ -52,17 +59,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-mongodb</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.apache.httpcomponents</groupId>
-            <artifactId>httpclient</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>commons-net</groupId>
-            <artifactId>commons-net</artifactId>
-            <version>${commons-net.version}</version>
         </dependency>
 
         <dependency>
@@ -135,7 +131,7 @@
     </build>
 
     <repositories>
-        <repository> <!-- aa-loggly dependency -->
+        <repository> <!-- aa libraries dependencies -->
             <id>aa-artifactory</id>
             <url>https://appliedalpha.jfrog.io/artifactory/default-maven-virtual</url>
         </repository>
