@@ -9,6 +9,7 @@ import org.web3j.crypto.Keys;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 @Data
 @NoArgsConstructor
@@ -24,14 +25,9 @@ public class Pair {
 
     private static final Map<String, String> tokenToChecksum = new HashMap<>();
 
-    public String getPairId() {
-        return buildPairId(dexName, token0, token1);
-    }
-
-    public static String buildPairId(String dexName, String token0, String token1) {
-        return dexName + "_" +
-                getTokenChecksum(token0) + "_" +
-                getTokenChecksum(token1);
+    public static long buildPairHashCode(String dexName, String token0, String token1) {
+        // todo do we really need token checksum?!
+        return Objects.hash(dexName, getTokenChecksum(token0), getTokenChecksum(token1));
     }
 
     private static String getTokenChecksum(String tokenAddress) {
