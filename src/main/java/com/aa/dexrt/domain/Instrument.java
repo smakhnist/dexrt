@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Transient;
-import org.springframework.util.ObjectUtils;
 
 @Data
 public class Instrument {
@@ -25,30 +24,17 @@ public class Instrument {
 
     private DexInfo primaryDexInfo;
 
-    // for 'dex_arbitrage' only!
-    private String benchmarkDexTokenId;
-    private DexInfo benchmarkDexInfo;
-
     @JsonIgnore
     @Transient
     private String quoteCurrency;
 
-    public String getQuoteCurrency() {
-        if (ObjectUtils.isEmpty(quoteCurrency)) {
-            quoteCurrency = getQuoteCurrency(pair);
-        }
-        return quoteCurrency;
-    }
+    @JsonIgnore
+    @Transient
+    private String quoteCurrencyTokenId;
 
     @JsonIgnore
-    public String getExchangeTokenId() {
-        return primaryDexInfo.getContractTokenId();
-    }
-
-    @JsonIgnore
-    public InstrumentKey getKey(){
-        return new InstrumentKey(pair, primaryDexInfo);
-    }
+    @Transient
+    private InstrumentKey key;
 
     public static String getQuoteCurrency(String pair){
         for (String quoteCurrency : ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES) {

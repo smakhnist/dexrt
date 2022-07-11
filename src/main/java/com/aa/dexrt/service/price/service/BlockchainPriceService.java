@@ -177,11 +177,9 @@ public class BlockchainPriceService {
         for (Instrument instrument : instrumentsList) {
             String factoryId = instrument.getPrimaryDexInfo().getFactoryContractTokenId();
 
-            String quoteCurrency = instrument.getQuoteCurrency();
-            String quoteCurrencyTokenId = Objects.requireNonNull(ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(quoteCurrency));
             String dexName = instrument.getPrimaryDexInfo().name();
 
-            List<List<String>> paths = buildPaths(quoteCurrencyTokenId, instrument.getPrimaryDexTokenId());
+            List<List<String>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
 
             instrumentKeyToPairs.put(instrument.getKey(), new HashSet<>());
 
@@ -349,15 +347,13 @@ public class BlockchainPriceService {
 
     public PriceResponse getPrice(Instrument instrument, double amount) {
         if (!notSupportedInstruments.contains(instrument.getKey())) {
-            String quoteCurrency = instrument.getQuoteCurrency();
-            String quoteCurrencyTokenId = Objects.requireNonNull(ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(quoteCurrency));
-            BestPriceResponse bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), quoteCurrencyTokenId, amount, instrument.getPrimaryDexInfo());
+            BestPriceResponse bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, instrument.getPrimaryDexInfo());
 
             if (bestAskPriceResponse == null) {
                 return null;
             }
 
-            BestPriceResponse bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), quoteCurrencyTokenId, amount, instrument.getPrimaryDexInfo());
+            BestPriceResponse bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, instrument.getPrimaryDexInfo());
 
             if (bestBidPriceResponse == null) {
                 return null;
@@ -399,14 +395,13 @@ public class BlockchainPriceService {
             try {
                 BigInteger resultWei = getAmountsIn(weiAmountOut, dexInfo, path)[0];
                 double resultDouble = BlockchainUtils.fromWei(resultWei, decimalsTo);
-                double price = 1 / (resultDouble / amount);
+                double price = 1.0 / resultDouble * amount;
                 if (price > bestBid) {
                     bestBid = price;
                     bestPath = path;
                 }
             } catch (BlockchainCalculatePriceException e) {
                 // no price. skip
-
             } catch (Exception e) {
                 log.error("Error during get price for {} in {}", tokenId, currencyTokenId, e);
             }
@@ -435,7 +430,7 @@ public class BlockchainPriceService {
                 BigInteger[] resultArrayWei = getAmountsOut(weiAmountIn, dexInfo, path);
                 BigInteger resultWei = resultArrayWei[resultArrayWei.length - 1];
                 double resultDouble = BlockchainUtils.fromWei(resultWei, decimalsTo);
-                double price = 1 / resultDouble * amount;
+                double price = 1.0 / resultDouble * amount;
                 if (price < bestAsk) {
                     bestAsk = price;
                     bestPath = path;
