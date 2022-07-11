@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -112,7 +111,7 @@ public class BlockchainPriceService {
     private FactoryAbiProvider factoryAbiProvider;
     private PairAbiProvider pairAbiProvider;
 
-    private final Map<String, Pair> pairIdToPair = new HashMap<>();
+    private final Map<Long, Pair> pairHashCodeToPair = new HashMap<>();
     private final Map<String, Pair> pairTokenIdToPair = new HashMap<>();
     private final Map<InstrumentKey, Set<Pair>> instrumentKeyToPairs = new HashMap<>();
     private final Set<InstrumentKey> notSupportedInstruments = new HashSet<>();
@@ -148,7 +147,7 @@ public class BlockchainPriceService {
 
     public void stop() throws IOException {
         filter.cancel();
-        pairIdToPair.clear();
+        pairHashCodeToPair.clear();
         pairTokenIdToPair.clear();
         instrumentKeyToPairs.clear();
         notSupportedInstruments.clear();
@@ -189,10 +188,10 @@ public class BlockchainPriceService {
                     String tokenFrom = path.get(i);
                     String tokenTo = path.get(i + 1);
 
-                    String pairId1 = Pair.buildPairId(dexName, tokenFrom, tokenTo);
-                    String pairId2 = Pair.buildPairId(dexName, tokenTo, tokenFrom);
+                    long pairHashCode1 = Pair.buildPairHashCode(dexName, tokenFrom, tokenTo);
+                    long pairHashCode2 = Pair.buildPairHashCode(dexName, tokenTo, tokenFrom);
 
-                    if (!pairIdToPair.containsKey(pairId1) || !pairIdToPair.containsKey(pairId2)) {
+                    if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
                         try {
                             String pairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom, tokenTo).send();
                             // if pair exists
@@ -204,8 +203,8 @@ public class BlockchainPriceService {
 
                                 Pair pair = new Pair(dexName, token0, token1, new Reserves(BigInteger.valueOf(0), BigInteger.valueOf(0)), null);
 
-                                pairIdToPair.put(pairId1, pair);
-                                pairIdToPair.put(pairId2, pair);
+                                pairHashCodeToPair.put(pairHashCode1, pair);
+                                pairHashCodeToPair.put(pairHashCode2, pair);
 
                                 pairTokenIdToPair.put(pairTokenId, pair);
 
@@ -217,7 +216,7 @@ public class BlockchainPriceService {
                             throw new BlockchainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
                         }
                     } else {
-                        instrumentKeyToPairs.get(instrument.getKey()).add(pairIdToPair.get(pairId1));
+                        instrumentKeyToPairs.get(instrument.getKey()).add(pairHashCodeToPair.get(pairHashCode1));
                     }
                 }
             }
@@ -253,8 +252,8 @@ public class BlockchainPriceService {
             for (int i = 0; i < path.size() - 1; i++) {
                 String tokenFrom = path.get(i);
                 String tokenTo = path.get(i + 1);
-                String pairId = Pair.buildPairId(dexName, tokenFrom, tokenTo);
-                Pair pair = pairIdToPair.get(pairId);
+                long pairIdHashCode = Pair.buildPairHashCode(dexName, tokenFrom, tokenTo);
+                Pair pair = pairHashCodeToPair.get(pairIdHashCode);
                 if (!instrumentKeyToPairs.get(instrument.getKey()).contains(pair)) {
                     pathExists = false;
                     break;
@@ -455,8 +454,8 @@ public class BlockchainPriceService {
             String tokenFrom = path.get(i);
             String tokenTo = path.get(i + 1);
 
-            String pairId = Pair.buildPairId(dexInfo.name(), tokenFrom, tokenTo);
-            pairs.add(pairIdToPair.get(pairId));
+            long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenFrom, tokenTo);
+            pairs.add(pairHashCodeToPair.get(pairHashCode));
         }
         return pairs;
     }
@@ -576,8 +575,8 @@ public class BlockchainPriceService {
 
 
     private Reserves getReserves(DexInfo dexInfo, String tokenA, String tokenB) {
-        String pairId = Pair.buildPairId(dexInfo.name(), tokenA, tokenB);
-        Pair pair = pairIdToPair.get(pairId);
+        long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenA, tokenB);
+        Pair pair = pairHashCodeToPair.get(pairHashCode);
         if (pair != null) {
             Reserves reserves = pair.getReserves();
             return tokenA.equalsIgnoreCase(pair.getToken0()) ? reserves : new Reserves(reserves.getReserve1(), reserves.getReserve0());
