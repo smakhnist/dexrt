@@ -83,13 +83,13 @@ public class RTFeedPublisher {
     }
 
     public void stop() {
+        isRunning.set(false);
         try {
             blockchainPriceService.stop();
-            isRunning.set(false);
-            closeAllSessions();
         } catch (IOException e) {
             log.error("Error on stopping blockchainPriceService", e);
         }
+        closeAllSessions();
     }
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
