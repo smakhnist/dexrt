@@ -16,10 +16,14 @@ public class HealthMonitor {
     private final CurrMaxAvg dexQuotesCallTotalTime = new CurrMaxAvg();
     private final CurrMaxAvg dexQuotesPoolQueueSize = new CurrMaxAvg();
 
+    private final CurrMaxAvg deliveryPoolQueueSize = new CurrMaxAvg();
+
     public HealthMonitor reset() {
         dexQuotesCallTime.reset();
         dexQuotesCallTotalTime.reset();
         dexQuotesPoolQueueSize.reset();
+
+        deliveryPoolQueueSize.reset();
 
         lastDexPriceServiceUpdateTime.set(0);
         return this;

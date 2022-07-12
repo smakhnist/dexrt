@@ -9,8 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.aa.dexrt.api.DexOfferRT;
@@ -22,6 +21,7 @@ import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
+import com.aa.dexrt.util.ThreadUtil;
 import com.aa.ira.common.ntp.NtpDateProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,11 +36,12 @@ import org.springframework.web.socket.WebSocketSession;
 public class RTFeedPublisher {
     private final BlockchainPriceService blockchainPriceService;
     private final InstrumentService instrumentService;
+    private final HealthMonitor healthMonitor;
 
     private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
+    private final Map<String, ThreadPoolExecutor> sessionIdToDeliveryExecutor = new HashMap<>();
 
-    private final ExecutorService onNewFeedResponseExecutor = Executors.newSingleThreadExecutor();
     private final Map<SubscriptionItem, PriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
     private final Map<InstrumentKey, List<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
@@ -94,6 +95,7 @@ public class RTFeedPublisher {
 
     public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
         if (isRunning.get()) { // do not accept new sessions if engine not running
+            sessionIdToDeliveryExecutor.putIfAbsent(session.getId(), ThreadUtil.newSingleThreadExecutorExposed());
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
             for (SubscriptionItem item : items) {
                 sessionIdToItems.get(session.getId()).add(item);
@@ -127,6 +129,7 @@ public class RTFeedPublisher {
             }
         }
         sessionIdToItems.remove(session.getId());
+        sessionIdToDeliveryExecutor.remove(session.getId());
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
@@ -137,35 +140,38 @@ public class RTFeedPublisher {
     }
 
     private void onNewFeedUpdate(SubscriptionItem subscriptionItem, PriceResponse priceResponse) {
-        onNewFeedResponseExecutor.execute(() -> respondToClients(subscriptionItem, priceResponse));
-    }
-
-    private void respondToClients(SubscriptionItem subscriptionItem, PriceResponse feedItem) {
         Set<WebSocketSession> webSocketSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
         synchronized (webSocketSessions) { // yes. while iterating we must synchronize with list being modified in removeSession() from another thread
             for (WebSocketSession session : webSocketSessions) {
-                try {
-                    respondToSession(subscriptionItem, feedItem, session);
-                } catch (Exception e) {
-                    log.error("Some exception raised: {}", e.getMessage(), e);
-                }
+                respondToSession(subscriptionItem, priceResponse, session);
             }
         }
     }
 
-    private void respondToSession(SubscriptionItem subscriptionItem, PriceResponse priceResponse, WebSocketSession session) throws IOException {
-        DexOfferRT dexOfferRT = DexOfferRT.builder()
-                .pair(subscriptionItem.getPair())
-                .dex(subscriptionItem.getDex())
-                .ask(priceResponse.getAskPrice())
-                .bid(priceResponse.getBidPrice())
-                .askPath(priceResponse.getAskPath())
-                .bidPath(priceResponse.getBidPath())
-                .amount(subscriptionItem.getAmount())
-                .time(priceResponse.getTime())
-                .departureTime(NtpDateProvider.getAsLong())
-                .build();
-        session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
+    private void respondToSession(SubscriptionItem subscriptionItem, PriceResponse priceResponse, WebSocketSession session) {
+        ThreadPoolExecutor sessionDeliveryExecutor = sessionIdToDeliveryExecutor.get(session.getId());
+        sessionDeliveryExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                DexOfferRT dexOfferRT = DexOfferRT.builder()
+                        .pair(subscriptionItem.getPair())
+                        .dex(subscriptionItem.getDex())
+                        .ask(priceResponse.getAskPrice())
+                        .bid(priceResponse.getBidPrice())
+                        .askPath(priceResponse.getAskPath())
+                        .bidPath(priceResponse.getBidPath())
+                        .amount(subscriptionItem.getAmount())
+                        .time(priceResponse.getTime())
+                        .departureTime(NtpDateProvider.getAsLong())
+                        .build();
+                try {
+                    session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
+                } catch (Exception e) {
+                    log.error("Some exception raised: {}", e.getMessage(), e);
+                }
+            }
+        });
+        healthMonitor.getDeliveryPoolQueueSize().add(sessionDeliveryExecutor.getQueue().size());
     }
 
     private void closeAllSessions() {
@@ -183,6 +189,7 @@ public class RTFeedPublisher {
         sessionsMap.clear();
         lastResponseCache.clear();
         sessionIdToItems.clear();
+        sessionIdToDeliveryExecutor.clear();
         keyToSubscriptionItems.clear();
     }
 }
