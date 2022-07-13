@@ -124,6 +124,8 @@ public class BlockchainPriceService {
 
     private long lastUpdateTime;
 
+    private long lastBlockNumber;
+
     private LogFilter filter;
 
     private List<List<String>> generatedPathVariants;
@@ -320,10 +322,10 @@ public class BlockchainPriceService {
                 EthBlock ethBlock = web3j.ethGetBlockByHash(eventLog.getBlockHash(), false).send();
                 long timestamp = ethBlock.getBlock().getTimestamp().longValue();
                 lastUpdateTime = timestamp * 1000;
-
             } else {
                 lastUpdateTime = NtpDateProvider.getAsLong();
             }
+            lastBlockNumber = eventLog.getBlockNumber().longValueExact();
             healthMonitor.getLastDexPriceServiceUpdateTime().set(lastUpdateTime);
         } catch (Exception e) {
             log.error("Failed process log", e);
@@ -369,6 +371,7 @@ public class BlockchainPriceService {
                     .dex(instrument.getPrimaryDexInfo().name())
                     .pair(instrument.getPair())
                     .time(lastUpdateTime)
+                    .latestChangeBlockNumber(lastBlockNumber)
                     .build();
         } else {
             return null;
