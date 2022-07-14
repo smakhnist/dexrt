@@ -18,7 +18,6 @@ import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
-import com.aa.dexrt.exception.BlockchainCalculatePriceException;
 import com.aa.dexrt.exception.BlockchainPriceServiceException;
 import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.TokenInfoService;
@@ -404,9 +403,7 @@ public class BlockchainPriceService {
                     bestAmountIn = amountIn;
                     bestPath = path;
                 }
-            } catch (BlockchainCalculatePriceException e) {
-                // no price. skip
-            } catch (Exception e) {
+            }catch (Exception e) {
                 log.error("Error during get price for {} in {}", tokenId, currencyTokenId, e);
             }
         }
@@ -440,8 +437,6 @@ public class BlockchainPriceService {
                     bestAmountOut = resultWei;
                     bestPath = path;
                 }
-            } catch (BlockchainCalculatePriceException e) {
-                // no price. skip
             } catch (Exception e) {
                 log.error("Error during get price for {} in {}", tokenId, currencyTokenId, e);
             }
