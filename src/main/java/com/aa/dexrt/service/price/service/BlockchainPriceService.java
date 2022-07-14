@@ -288,7 +288,7 @@ public class BlockchainPriceService {
                 executorService.submit(new Runnable() {
                     @Override
                     public void run() {
-                        StopWatch2 stopWatch = new StopWatch2();
+                        long start = System.nanoTime();
                         try {
                             chunk.forEach(instrumentKey -> priceUpdateListener.onPriceUpdate(instrumentKey));
                         } catch (Throwable e) {
@@ -298,7 +298,7 @@ public class BlockchainPriceService {
                             if (countDownLatch.getCount() == 0){
                                 healthMonitor.getDexQuotesCallTotalTime().add(totalStopWatch.stop());
                             }
-                            healthMonitor.getDexQuotesCallTime().add(stopWatch.stop());
+                            healthMonitor.getDexQuotesCallTime().add(System.nanoTime() - start);
                         }
                     }
                 });
