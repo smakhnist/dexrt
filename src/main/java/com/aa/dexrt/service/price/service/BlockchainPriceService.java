@@ -348,13 +348,16 @@ public class BlockchainPriceService {
 
     public PriceResponse getPrice(Instrument instrument, double amount) {
         if (!notSupportedInstruments.contains(instrument.getKey())) {
-            BestPriceResponse bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, instrument.getPrimaryDexInfo());
+            int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
+            BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
+
+            BestPriceResponse bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, instrument.getPrimaryDexInfo());
 
             if (bestAskPriceResponse == null) {
                 return null;
             }
 
-            BestPriceResponse bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, instrument.getPrimaryDexInfo());
+            BestPriceResponse bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, instrument.getPrimaryDexInfo());
 
             if (bestBidPriceResponse == null) {
                 return null;
@@ -382,27 +385,23 @@ public class BlockchainPriceService {
         this.priceUpdateListener = priceUpdateListener;
     }
 
-    private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, DexInfo dexInfo) {
-        int decimalsFrom = tokenInfoService.getTokenInfo(currencyTokenId).getDecimals();
+    private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
 
         List<List<String>> bidPaths = buildPaths(tokenId, currencyTokenId);
 
-        BigInteger weiAmountOut = BlockchainUtils.toWei(amount, decimalsFrom);
-
-        double bestBid = Double.NEGATIVE_INFINITY;
+        BigInteger bestAmountIn = BigInteger.valueOf(Long.MAX_VALUE);
         List<String> bestPath = null;
 
         for (List<String> path : bidPaths) {
             try {
-                BigInteger[] resultWei = getAmountsIn(weiAmountOut, dexInfo, path);
+                BigInteger[] resultWei = getAmountsIn(amountWei, dexInfo, path);
                 if (resultWei == null) {
                     continue;
                 }
-                double resultDouble = BlockchainUtils.fromWei(resultWei[0], decimalsTo);
-                double price = 1.0 / resultDouble * amount;
-                if (price > bestBid) {
-                    bestBid = price;
+                BigInteger amountIn = resultWei[0];
+                if (amountIn.compareTo(bestAmountIn) <= -1) {
+                    bestAmountIn = amountIn;
                     bestPath = path;
                 }
             } catch (BlockchainCalculatePriceException e) {
@@ -415,32 +414,30 @@ public class BlockchainPriceService {
         if (bestPath == null) {
             return null;
         }
+        double resultDouble = BlockchainUtils.fromWei(bestAmountIn, decimalsTo);
+        double price = 1.0 / resultDouble * amount;
 
-        return new BestPriceResponse(bestPath, bestBid, getPairsForPath(bestPath, dexInfo));
+        return new BestPriceResponse(bestPath, price, getPairsForPath(bestPath, dexInfo));
     }
 
-    private BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, DexInfo dexInfo) {
-        int decimalsFrom = tokenInfoService.getTokenInfo(currencyTokenId).getDecimals();
+    private BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
 
         List<List<String>> askPaths = buildPaths(currencyTokenId, tokenId);
 
-        BigInteger weiAmountIn = BlockchainUtils.toWei(amount, decimalsFrom);
-
-        double bestAsk = Double.POSITIVE_INFINITY;
+        BigInteger bestAmountOut = BigInteger.valueOf(Long.MIN_VALUE);
         List<String> bestPath = null;
 
         for (List<String> path : askPaths) {
             try {
-                BigInteger[] resultArrayWei = getAmountsOut(weiAmountIn, dexInfo, path);
+                BigInteger[] resultArrayWei = getAmountsOut(amountWei, dexInfo, path);
                 if (resultArrayWei == null) {
                     continue;
                 }
                 BigInteger resultWei = resultArrayWei[resultArrayWei.length - 1];
-                double resultDouble = BlockchainUtils.fromWei(resultWei, decimalsTo);
-                double price = 1.0 / resultDouble * amount;
-                if (price < bestAsk) {
-                    bestAsk = price;
+
+                if (resultWei.compareTo(bestAmountOut) >= 1) {
+                    bestAmountOut = resultWei;
                     bestPath = path;
                 }
             } catch (BlockchainCalculatePriceException e) {
@@ -453,8 +450,10 @@ public class BlockchainPriceService {
         if (bestPath == null) {
             return null;
         }
+        double amountOut = BlockchainUtils.fromWei(bestAmountOut, decimalsTo);
+        double price = 1.0 / amountOut * amount;
 
-        return new BestPriceResponse(bestPath, bestAsk, getPairsForPath(bestPath, dexInfo));
+        return new BestPriceResponse(bestPath, price, getPairsForPath(bestPath, dexInfo));
     }
 
     private List<Pair> getPairsForPath(List<String> path, DexInfo dexInfo) {
