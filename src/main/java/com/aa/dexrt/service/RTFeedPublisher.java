@@ -161,6 +161,7 @@ public class RTFeedPublisher {
                         .askPath(priceResponse.getAskPath())
                         .bidPath(priceResponse.getBidPath())
                         .amount(subscriptionItem.getAmount())
+                        .latestChangeBlockNumber(priceResponse.getLatestChangeBlockNumber())
                         .time(priceResponse.getTime())
                         .departureTime(NtpDateProvider.getAsLong())
                         .build();
