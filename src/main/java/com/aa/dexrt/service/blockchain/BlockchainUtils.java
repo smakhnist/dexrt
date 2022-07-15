@@ -1,5 +1,6 @@
 package com.aa.dexrt.service.blockchain;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.Base64Utils;
 import org.web3j.protocol.Web3jService;
 import org.web3j.protocol.websocket.WebSocketService;
@@ -12,6 +13,7 @@ import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Map;
 
+@Slf4j
 public class BlockchainUtils {
 
     private final static int WEBSOCKET_RECONNECT_TIMEOUT_SECONDS = 5;
@@ -27,7 +29,20 @@ public class BlockchainUtils {
     }
 
     public static double fromWei(BigInteger wei, int decimals) {
-        return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals)).doubleValue();
+        if (wei.toString().length() > 25) {
+            log.warn("Wei length more than 25. Use old calculate method");
+            return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals)).doubleValue();
+        }else {
+            return fromWeiFast(wei, decimals);
+        }
+    }
+
+    public static double fromWeiFast(BigInteger wei, int decimals) {
+        double x = wei.doubleValue();
+        for (int i = 0; i < decimals; ++i) {
+            x = x / 10;
+        }
+        return x;
     }
 
     public static Web3jService getWeb3jService(String nodeUrl, String nodeLogin, String nodePass) {
