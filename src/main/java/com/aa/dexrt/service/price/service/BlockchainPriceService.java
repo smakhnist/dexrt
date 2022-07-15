@@ -389,7 +389,7 @@ public class BlockchainPriceService {
 
         List<List<String>> bidPaths = buildPaths(tokenId, currencyTokenId);
 
-        BigInteger bestAmountIn = BigInteger.valueOf(Long.MAX_VALUE);
+        BigInteger bestAmountIn = BlockchainUtils.LARGE_BIG_INTEGER;
         List<String> bestPath = null;
 
         for (List<String> path : bidPaths) {
@@ -422,7 +422,7 @@ public class BlockchainPriceService {
 
         List<List<String>> askPaths = buildPaths(currencyTokenId, tokenId);
 
-        BigInteger bestAmountOut = BigInteger.valueOf(Long.MIN_VALUE);
+        BigInteger bestAmountOut = BlockchainUtils.NEGATE_LARGE_BIG_INTEGER;
         List<String> bestPath = null;
 
         for (List<String> path : askPaths) {

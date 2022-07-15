@@ -16,6 +16,10 @@ public class BlockchainUtils {
 
     private final static int WEBSOCKET_RECONNECT_TIMEOUT_SECONDS = 5;
 
+    public static final BigInteger LARGE_BIG_INTEGER =  new BigInteger("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff".getBytes());
+
+    public static final BigInteger NEGATE_LARGE_BIG_INTEGER = LARGE_BIG_INTEGER.negate();
+
 
     public static BigInteger toWei(double amount, int decimals) {
         BigDecimal number = new BigDecimal(amount);
