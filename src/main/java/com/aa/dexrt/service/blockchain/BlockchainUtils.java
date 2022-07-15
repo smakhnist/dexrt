@@ -22,6 +22,9 @@ public class BlockchainUtils {
 
     public static final BigInteger NEGATE_LARGE_BIG_INTEGER = LARGE_BIG_INTEGER.negate();
 
+    public static final BigInteger DOUBLE_CONVERSION_PRECISION_THRESHOLD = new BigInteger("9999999999999999999999999"); // 25 of 9
+
+
 
     public static BigInteger toWei(double amount, int decimals) {
         BigDecimal number = new BigDecimal(amount);
@@ -29,8 +32,8 @@ public class BlockchainUtils {
     }
 
     public static double fromWei(BigInteger wei, int decimals) {
-        if (wei.toString().length() > 25) {
-            log.warn("Wei length more than 25. Use old calculate method");
+        if (wei.compareTo(DOUBLE_CONVERSION_PRECISION_THRESHOLD) > 0) {
+            log.warn("Wei length more than 25. Use slow fromWei calculation method");
             return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals)).doubleValue();
         }else {
             return fromWeiFast(wei, decimals);

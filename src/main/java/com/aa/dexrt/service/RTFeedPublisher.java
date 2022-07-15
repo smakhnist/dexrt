@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 @Slf4j
@@ -140,33 +141,34 @@ public class RTFeedPublisher {
     }
 
     private void onNewFeedUpdate(SubscriptionItem subscriptionItem, PriceResponse priceResponse) {
+        DexOfferRT dexOfferRT = DexOfferRT.builder()
+                .pair(subscriptionItem.getPair())
+                .dex(subscriptionItem.getDex())
+                .ask(priceResponse.getAskPrice())
+                .bid(priceResponse.getBidPrice())
+                .askPath(priceResponse.getAskPath())
+                .bidPath(priceResponse.getBidPath())
+                .amount(subscriptionItem.getAmount())
+                .latestChangeBlockNumber(priceResponse.getLatestChangeBlockNumber())
+                .time(priceResponse.getTime())
+                .departureTime(NtpDateProvider.getAsLong())
+                .build();
+        TextMessage message = RTServerUtil.toTextMessage(dexOfferRT);
         Set<WebSocketSession> webSocketSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
         synchronized (webSocketSessions) { // yes. while iterating we must synchronize with list being modified in removeSession() from another thread
             for (WebSocketSession session : webSocketSessions) {
-                respondToSession(subscriptionItem, priceResponse, session);
+                respondToSession(session, message);
             }
         }
     }
 
-    private void respondToSession(SubscriptionItem subscriptionItem, PriceResponse priceResponse, WebSocketSession session) {
+    private void respondToSession(WebSocketSession session, TextMessage message) {
         ThreadPoolExecutor sessionDeliveryExecutor = sessionIdToDeliveryExecutor.get(session.getId());
         sessionDeliveryExecutor.execute(new Runnable() {
             @Override
             public void run() {
-                DexOfferRT dexOfferRT = DexOfferRT.builder()
-                        .pair(subscriptionItem.getPair())
-                        .dex(subscriptionItem.getDex())
-                        .ask(priceResponse.getAskPrice())
-                        .bid(priceResponse.getBidPrice())
-                        .askPath(priceResponse.getAskPath())
-                        .bidPath(priceResponse.getBidPath())
-                        .amount(subscriptionItem.getAmount())
-                        .latestChangeBlockNumber(priceResponse.getLatestChangeBlockNumber())
-                        .time(priceResponse.getTime())
-                        .departureTime(NtpDateProvider.getAsLong())
-                        .build();
                 try {
-                    session.sendMessage(RTServerUtil.toTextMessage(dexOfferRT));
+                    session.sendMessage(message);
                 } catch (Exception e) {
                     log.error("Some exception raised: {}", e.getMessage(), e);
                 }

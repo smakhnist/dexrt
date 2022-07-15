@@ -589,7 +589,7 @@ public class BlockchainPriceService {
 
         BigInteger numerator = reserveIn.multiply(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeBase()));
         BigInteger denominator = reserveOut.subtract(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeValue()));
-        return (numerator.divide(denominator)).add(BigInteger.valueOf(1));
+        return numerator.divide(denominator).add(BigInteger.valueOf(1));
     }
 
 
