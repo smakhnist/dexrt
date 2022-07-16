@@ -1,10 +1,5 @@
 package com.aa.dexrt.service.blockchain;
 
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.util.Base64Utils;
-import org.web3j.protocol.Web3jService;
-import org.web3j.protocol.websocket.WebSocketService;
-
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.ConnectException;
@@ -12,6 +7,12 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Map;
+
+import com.aa.dexrt.util.Triple;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.Base64Utils;
+import org.web3j.protocol.Web3jService;
+import org.web3j.protocol.websocket.WebSocketService;
 
 @Slf4j
 public class BlockchainUtils {
@@ -22,25 +23,36 @@ public class BlockchainUtils {
 
     public static final BigInteger NEGATE_LARGE_BIG_INTEGER = LARGE_BIG_INTEGER.negate();
 
-    public static final BigInteger DOUBLE_CONVERSION_PRECISION_THRESHOLD = new BigInteger("9999999999999999999999999"); // 25 of 9
+    private static final BigInteger DOUBLE_CONVERSION_PRECISION_THRESHOLD = new BigInteger("9999999999999999"); // 16 of 9
 
-
+    private static final Map<Integer, Triple<BigInteger, BigDecimal, Double>> POW_CONST_MAP = new HashMap<>();
+    static {
+        for (int i = 0; i < 32; i++) {
+            POW_CONST_MAP.put(i, new Triple<>(BigInteger.TEN.pow(i), BigDecimal.TEN.pow(i), Math.pow(0.1, i)));
+        }
+    }
 
     public static BigInteger toWei(double amount, int decimals) {
         BigDecimal number = new BigDecimal(amount);
-        return number.multiply(BigDecimal.TEN.pow(decimals)).toBigInteger();
+        return number.multiply(POW_CONST_MAP.get(decimals).getV2()).toBigInteger();
     }
 
     public static double fromWei(BigInteger wei, int decimals) {
         if (wei.compareTo(DOUBLE_CONVERSION_PRECISION_THRESHOLD) > 0) {
-            log.warn("Wei length more than 25. Use slow fromWei calculation method");
-            return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals)).doubleValue();
-        }else {
-            return fromWeiFast(wei, decimals);
+            Triple<BigInteger, BigDecimal, Double> powConst = POW_CONST_MAP.get(decimals);
+            BigInteger[] divAndReminder = wei.divideAndRemainder(powConst.getV1());
+            return divAndReminder[0].doubleValue() + divAndReminder[1].doubleValue() * powConst.getV3();
+        } else {
+            return fromWeiDoubleConvert(wei, decimals);
         }
     }
 
-    public static double fromWeiFast(BigInteger wei, int decimals) {
+    @Deprecated
+    public static double fromWeiObsolete(BigInteger wei, int decimals) {
+        return new BigDecimal(wei).divide(BigDecimal.TEN.pow(decimals)).doubleValue();
+    }
+
+    public static double fromWeiDoubleConvert(BigInteger wei, int decimals) {
         double x = wei.doubleValue();
         for (int i = 0; i < decimals; ++i) {
             x = x / 10;

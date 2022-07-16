@@ -15,7 +15,7 @@ public class BlockchainUtilsTest {
 
         Assertions.assertEquals(BlockchainUtils.fromWei(new BigInteger("2988503480002049855102242"), 18), 2988503.48000205, 1.0E-9);
 
-        Assertions.assertEquals(BlockchainUtils.fromWeiFast(new BigInteger("9999503480002049855102241"), 27), 0.00999950348000205, 1.0E-9);
+        Assertions.assertEquals(BlockchainUtils.fromWeiDoubleConvert(new BigInteger("9999503480002049855102241"), 27), 0.00999950348000205, 1.0E-9);
 
         Assertions.assertEquals(BlockchainUtils.fromWei(new BigInteger("2988503480002049855102243245645656"), 18), 2.98850348000205E15, 1.0E-9);
 
