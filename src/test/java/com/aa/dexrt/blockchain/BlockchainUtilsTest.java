@@ -4,6 +4,7 @@ import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.opentest4j.AssertionFailedError;
 
 import java.math.BigInteger;
 
@@ -20,6 +21,23 @@ public class BlockchainUtilsTest {
         Assertions.assertEquals(BlockchainUtils.fromWei(new BigInteger("2988503480002049855102243245645656"), 18), 2.98850348000205E15, 1.0E-9);
 
         Assertions.assertEquals(BlockchainUtils.fromWei(new BigInteger("298850348000204985510224324564565667672"), 27), 2.9885034800020496E11, 1.0E-9);
+    }
+
+    @Test
+    public void testFromWei2() {
+        // len to 32, decimals to 32
+        for (int i = 1; i <= 32; i++) {
+            BigInteger wei = new BigInteger("9".repeat(i));
+            for (int j = 1; j <=32 ; j++) {
+                try {
+                    Assertions.assertEquals(BlockchainUtils.fromWeiObsolete(wei, j), BlockchainUtils.fromWei(wei, j), 1.0E-9);
+                } catch (AssertionFailedError e) {
+                    System.out.printf("filed test. %s wei, %s decimals%n", wei, j);
+                    throw e;
+                }
+            }
+
+        }
     }
 
     @Test
