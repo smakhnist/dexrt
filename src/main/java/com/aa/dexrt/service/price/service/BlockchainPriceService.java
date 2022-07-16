@@ -67,8 +67,6 @@ public class BlockchainPriceService {
 
     private final static int MAX_UNSYNCED_BLOCKS = 0;
 
-    private Credentials credentials;
-    private StaticGasProvider staticGasProvider;
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
@@ -136,9 +134,9 @@ public class BlockchainPriceService {
         executorService = ThreadUtil.newFixedThreadPoolExposed(DEX_PRICE_EXECUTOR_POOL_SIZE);
         generatedPathVariants = BlockchainPriceServiceUtils.generatePaths(ConfigurationConstants.PRICE_ROUTE_COINS, MAX_LEN_ROUTE);
 
-        credentials = Credentials.create(WALLET_PRIVATE_KEY);
+        Credentials credentials = Credentials.create(WALLET_PRIVATE_KEY);
         // for getting price we don't need gas
-        staticGasProvider = new StaticGasProvider(BigInteger.valueOf(0), BigInteger.valueOf(0));
+        StaticGasProvider staticGasProvider = new StaticGasProvider(BigInteger.ZERO, BigInteger.ZERO);
 
         factoryAbiProvider = new FactoryAbiProvider(web3j, credentials, staticGasProvider);
         pairAbiProvider = new PairAbiProvider(web3j, credentials, staticGasProvider);
@@ -202,7 +200,7 @@ public class BlockchainPriceService {
                                 String token0 = pairAbi.token0().send();
                                 String token1 = pairAbi.token1().send();
 
-                                Pair pair = new Pair(dexName, token0, token1, new Reserves(BigInteger.valueOf(0), BigInteger.valueOf(0)), null);
+                                Pair pair = new Pair(dexName, token0, token1, new Reserves(BigInteger.ZERO, BigInteger.ZERO), null);
 
                                 pairHashCodeToPair.put(pairHashCode1, pair);
                                 pairHashCodeToPair.put(pairHashCode2, pair);
@@ -536,12 +534,12 @@ public class BlockchainPriceService {
 
 
     private BigInteger getAmountOut(BigInteger weiAmountIn, DexInfo dexInfo, BigInteger reserveIn, BigInteger reserveOut) {
-        if (weiAmountIn.compareTo(BigInteger.valueOf(0)) <= 0) {
+        if (weiAmountIn.compareTo(BigInteger.ZERO) <= 0) {
             return null;
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_INPUT_AMOUNT");
         }
 
-        if (reserveIn.compareTo(BigInteger.valueOf(0)) <= 0 || reserveOut.compareTo(BigInteger.valueOf(0)) <= 0) {
+        if (reserveIn.compareTo(BigInteger.ZERO) <= 0 || reserveOut.compareTo(BigInteger.ZERO) <= 0) {
             return null;
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
         }
@@ -577,19 +575,19 @@ public class BlockchainPriceService {
 
 
     private BigInteger getAmountIn(BigInteger weiAmountOut, DexInfo dexInfo, BigInteger reserveIn, BigInteger reserveOut) {
-        if (weiAmountOut.compareTo(BigInteger.valueOf(0)) <= 0) {
+        if (weiAmountOut.compareTo(BigInteger.ZERO) <= 0) {
             return null;
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_OUTPUT_AMOUNT");
         }
 
-        if (reserveIn.compareTo(BigInteger.valueOf(0)) <= 0 || reserveOut.compareTo(BigInteger.valueOf(0)) <= 0) {
+        if (reserveIn.compareTo(BigInteger.ZERO) <= 0 || reserveOut.compareTo(BigInteger.ZERO) <= 0) {
             return null;
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
         }
 
         BigInteger numerator = reserveIn.multiply(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeBase()));
         BigInteger denominator = reserveOut.subtract(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeValue()));
-        return numerator.divide(denominator).add(BigInteger.valueOf(1));
+        return numerator.divide(denominator).add(BigInteger.ONE);
     }
 
 
