@@ -25,10 +25,10 @@ public class BlockchainUtilsTest {
 
     @Test
     public void testFromWei2() {
-        // len to 32, decimals to 32
-        for (int i = 1; i <= 32; i++) {
+        // len to 31, decimals to 32
+        for (int i = 1; i < 32; i++) {
             BigInteger wei = new BigInteger("9".repeat(i));
-            for (int j = 1; j <=32 ; j++) {
+            for (int j = 0; j < 32 ; j++) {
                 try {
                     Assertions.assertEquals(BlockchainUtils.fromWeiObsolete(wei, j), BlockchainUtils.fromWei(wei, j), 1.0E-9);
                 } catch (AssertionFailedError e) {
@@ -50,8 +50,9 @@ public class BlockchainUtilsTest {
     @Test
     public void testSpeedFromWei() {
         long start = System.currentTimeMillis();
+        BigInteger wei = new BigInteger("2988503480002049855102");
         for (long i = 0; i < 100000; i++) {
-            BlockchainUtils.fromWei(new BigInteger("2988503480002049855102"), 18);
+            BlockchainUtils.fromWei(wei, 18);
         }
         System.out.printf("%s ms%n", System.currentTimeMillis() - start);
     }

@@ -23,7 +23,7 @@ public class BlockchainUtils {
 
     public static final BigInteger NEGATE_LARGE_BIG_INTEGER = LARGE_BIG_INTEGER.negate();
 
-    private static final BigInteger DOUBLE_CONVERSION_PRECISION_THRESHOLD = new BigInteger("9999999999999999"); // 16 of 9
+    private static final BigInteger DOUBLE_CONVERSION_PRECISION_THRESHOLD = new BigInteger("999999999999"); // 12 of 9
 
     private static final Map<Integer, Triple<BigInteger, BigDecimal, Double>> POW_CONST_MAP = new HashMap<>();
     static {
