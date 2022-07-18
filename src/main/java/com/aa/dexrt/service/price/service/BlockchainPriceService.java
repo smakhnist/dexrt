@@ -393,7 +393,9 @@ public class BlockchainPriceService {
         for (List<String> path : bidPaths) {
             try {
                 BigInteger[] resultWei = getAmountsIn(amountWei, dexInfo, path);
-                if (resultWei == null) {
+                // We looking for the lowest amountIn. This will correspond to the best price.
+                // But the amountIn must be positive
+                if (resultWei == null || resultWei[0].compareTo(BigInteger.ZERO) <= 0) {
                     continue;
                 }
                 BigInteger amountIn = resultWei[0];
@@ -411,10 +413,6 @@ public class BlockchainPriceService {
         }
         double resultDouble = BlockchainUtils.fromWei(bestAmountIn, decimalsTo);
         double price = 1.0 / resultDouble * amount;
-
-        if (price < 0) {
-            log.warn("Bid pice less than 0! bestAmountInWei: {}, amountInDouble: {}, amountWei: {}, amountDouble: {}, decimlas: {}", bestAmountIn, resultDouble, amountWei, amount, decimalsTo);
-        }
 
         return new BestPriceResponse(bestPath, price, getPairsForPath(bestPath, dexInfo));
     }
@@ -449,10 +447,6 @@ public class BlockchainPriceService {
         }
         double amountOut = BlockchainUtils.fromWei(bestAmountOut, decimalsTo);
         double price = 1.0 / amountOut * amount;
-
-        if (price < 0) {
-            log.warn("Ask pice less than 0! bestAmountOutWei: {}, amountOutDouble: {}, amountWei: {}, amountDouble: {}, decimlas: {}", bestAmountOut, amountOut, amountWei, amount, decimalsTo);
-        }
 
         return new BestPriceResponse(bestPath, price, getPairsForPath(bestPath, dexInfo));
     }
