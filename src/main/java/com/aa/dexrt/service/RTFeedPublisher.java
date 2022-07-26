@@ -83,16 +83,12 @@ public class RTFeedPublisher {
                             try {
                                 PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, subscriptionItem.getAmount());
                                 if (priceResponse != null) {
-                                    boolean isDatabankDiffPositive = !considerDatabankDiff && checkDatabankDiffPositive(priceResponse, instrument.getPair());
-
-                                    PriceResponse prevResponse = lastResponseCache.get(subscriptionItem);
-                                    if (priceResponse.hasPriceChanged(prevResponse)) {
-                                        feedUpdates.add(new Tuple<>(subscriptionItem, priceResponse));
-                                    }
-                                    lastResponseCache.put(subscriptionItem, priceResponse);
-
-                                    if (!isDatabankDiffPositive){
-                                        break; // do not follow subscriptionItems of less
+                                    if (!considerDatabankDiff && checkDatabankDiffPositive(priceResponse, instrument.getPair())) {
+                                        PriceResponse prevResponse = lastResponseCache.get(subscriptionItem);
+                                        if (priceResponse.hasPriceChanged(prevResponse)) {
+                                            feedUpdates.add(new Tuple<>(subscriptionItem, priceResponse));
+                                        }
+                                        lastResponseCache.put(subscriptionItem, priceResponse);
                                     }
                                 }
                             } catch (Exception e) {
