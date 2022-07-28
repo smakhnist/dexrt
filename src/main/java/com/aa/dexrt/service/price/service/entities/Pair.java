@@ -1,20 +1,15 @@
 package com.aa.dexrt.service.price.service.entities;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import org.web3j.crypto.Keys;
 
 import java.math.BigInteger;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
-@EqualsAndHashCode
+@EqualsAndHashCode // todo not sure if we still need EqualsAndHashCode
 public class Pair {
 
     String dexName;
@@ -22,19 +17,20 @@ public class Pair {
     String token1;
     @EqualsAndHashCode.Exclude Reserves reserves;
     @EqualsAndHashCode.Exclude BigInteger updateBlockNumber;
+    @EqualsAndHashCode.Exclude long token0LowerHash;
+    @EqualsAndHashCode.Exclude long token1LowerHash;
 
-    private static final Map<String, String> tokenToChecksum = new HashMap<>();
-
-    public static long buildPairHashCode(String dexName, String token0, String token1) {
-        // todo do we really need token checksum?!
-        return Objects.hash(dexName, getTokenChecksum(token0), getTokenChecksum(token1));
+    public Pair(String dexName, String token0, String token1) {
+        this.dexName = dexName;
+        this.token0 = token0;
+        this.token1 = token1;
+        this.reserves = new Reserves(BigInteger.ZERO, BigInteger.ZERO);
+        this.updateBlockNumber = null;
+        this.token0LowerHash = token0.toLowerCase().hashCode();
+        this.token1LowerHash = token1.toLowerCase().hashCode();
     }
 
-    private static String getTokenChecksum(String tokenAddress) {
-        if (!tokenToChecksum.containsKey(tokenAddress)) {
-            tokenToChecksum.put(tokenAddress, Keys.toChecksumAddress(tokenAddress));
-        }
-        return tokenToChecksum.get(tokenAddress);
+    public static long buildPairHashCode(String dexName, long token0LowerHash, long token1LowerHash) {
+        return Objects.hash(dexName, token0LowerHash, token1LowerHash);
     }
-
 }
