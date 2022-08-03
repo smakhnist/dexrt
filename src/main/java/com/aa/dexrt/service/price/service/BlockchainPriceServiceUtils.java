@@ -7,13 +7,13 @@ import java.util.List;
 
 public class BlockchainPriceServiceUtils {
 
-    public static List<List<String>> generatePaths(List<String> input, int maxLen) {
-        List<List<String>> result = new ArrayList<>();
+    public static <T> List<List<T>> generatePaths(List<T> input, int maxLen) {
+        List<List<T>> result = new ArrayList<>();
         combinations(maxLen, input, result);
         return result;
     }
 
-    private static void combinations(int maxLen, List<String> input, List<List<String>> result) {
+    private static <T> void combinations(int maxLen, List<T> input, List<List<T>> result) {
         int numArrays = (int) Math.pow(input.size(), maxLen);
 
         for (int i = 0; i < numArrays; i++) {
@@ -22,7 +22,7 @@ public class BlockchainPriceServiceUtils {
         for (int j = 0; j < maxLen; j++) {
             int period = (int) Math.pow(input.size(), maxLen - j - 1);
             for (int i = 0; i < numArrays; i++) {
-                List<String> current = result.get(i);
+                List<T> current = result.get(i);
                 int index = i / period % input.size();
                 if (!current.contains(input.get(index))) {
                     current.add(j, input.get(index));

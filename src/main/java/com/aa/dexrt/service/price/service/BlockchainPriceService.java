@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.stream.Collectors;
 import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.configuration.ConfigurationConstants;
@@ -31,6 +32,7 @@ import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.service.price.service.entities.Reserves;
 import com.aa.dexrt.service.price.service.web3j.CustomLogFilter;
 import com.aa.dexrt.util.StopWatch2;
+import com.aa.dexrt.util.StringWHV;
 import com.aa.dexrt.util.ThreadUtil;
 import com.aa.dexrt.util.Tuple;
 import com.aa.dexrt.service.HealthMonitor;
@@ -126,7 +128,7 @@ public class BlockchainPriceService {
     private LogFilter filter;
 
     private List<List<String>> generatedPathVariants;
-    private final Map<Tuple<String, String>, List<List<String>>> pathCache = new ConcurrentHashMap<>();
+    private final Map<Tuple<String, String>, List<List<StringWHV>>> pathCache = new ConcurrentHashMap<>();
 
     @PostConstruct
     private void postConstruct() {
@@ -177,22 +179,22 @@ public class BlockchainPriceService {
 
             String dexName = instrument.getPrimaryDexInfo().name();
 
-            List<List<String>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
+            List<List<StringWHV>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
 
             instrumentKeyToPairs.put(instrument.getKey(), new HashSet<>());
 
-            for (List<String> path : paths) {
+            for (List<StringWHV> path : paths) {
                 for (int i = 0; i < path.size() - 1; i++) {
 
-                    String tokenFrom = path.get(i);
-                    String tokenTo = path.get(i + 1);
+                    StringWHV tokenFrom = path.get(i);
+                    StringWHV tokenTo = path.get(i + 1);
 
-                    long pairHashCode1 = Pair.buildPairHashCode(dexName, tokenFrom, tokenTo);
-                    long pairHashCode2 = Pair.buildPairHashCode(dexName, tokenTo, tokenFrom);
+                    long pairHashCode1 = Pair.buildPairHashCode(dexName, tokenFrom.getLowerHash(), tokenTo.getLowerHash());
+                    long pairHashCode2 = Pair.buildPairHashCode(dexName, tokenTo.getLowerHash(), tokenFrom.getLowerHash());
 
                     if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
                         try {
-                            String pairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom, tokenTo).send();
+                            String pairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom.getS(), tokenTo.getS()).send();
                             // if pair exists
                             if (!pairTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
                                 PairAbi pairAbi = pairAbiProvider.get(pairTokenId);
@@ -200,7 +202,7 @@ public class BlockchainPriceService {
                                 String token0 = pairAbi.token0().send();
                                 String token1 = pairAbi.token1().send();
 
-                                Pair pair = new Pair(dexName, token0, token1, new Reserves(BigInteger.ZERO, BigInteger.ZERO), null);
+                                Pair pair = new Pair(dexName, token0, token1);
 
                                 pairHashCodeToPair.put(pairHashCode1, pair);
                                 pairHashCodeToPair.put(pairHashCode2, pair);
@@ -244,14 +246,14 @@ public class BlockchainPriceService {
         }
     }
 
-    private boolean isHavePairsForInstrument(Instrument instrument, String dexName, List<List<String>> paths) {
+    private boolean isHavePairsForInstrument(Instrument instrument, String dexName, List<List<StringWHV>> paths) {
         // Checking that at least one path is available for instrument
-        for (List<String> path : paths) {
+        for (List<StringWHV> path : paths) {
             boolean pathExists = false;
             for (int i = 0; i < path.size() - 1; i++) {
-                String tokenFrom = path.get(i);
-                String tokenTo = path.get(i + 1);
-                long pairIdHashCode = Pair.buildPairHashCode(dexName, tokenFrom, tokenTo);
+                StringWHV tokenFrom = path.get(i);
+                StringWHV tokenTo = path.get(i + 1);
+                long pairIdHashCode = Pair.buildPairHashCode(dexName, tokenFrom.getLowerHash(), tokenTo.getLowerHash());
                 Pair pair = pairHashCodeToPair.get(pairIdHashCode);
                 if (!instrumentKeyToPairs.get(instrument.getKey()).contains(pair)) {
                     pathExists = false;
@@ -385,12 +387,12 @@ public class BlockchainPriceService {
     private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
 
-        List<List<String>> bidPaths = buildPaths(tokenId, currencyTokenId);
+        List<List<StringWHV>> bidPaths = buildPaths(tokenId, currencyTokenId);
 
         BigInteger bestAmountIn = BlockchainUtils.LARGE_BIG_INTEGER;
-        List<String> bestPath = null;
+        List<StringWHV> bestPath = null;
 
-        for (List<String> path : bidPaths) {
+        for (List<StringWHV> path : bidPaths) {
             try {
                 BigInteger[] resultWei = getAmountsIn(amountWei, dexInfo, path);
                 // We looking for the lowest amountIn. This will correspond to the best price.
@@ -414,18 +416,19 @@ public class BlockchainPriceService {
         double resultDouble = BlockchainUtils.fromWei(bestAmountIn, decimalsTo);
         double price = 1.0 / resultDouble * amount;
 
-        return new BestPriceResponse(bestPath, price, getPairsForPath(bestPath, dexInfo));
+        List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
+        return new BestPriceResponse(bestPathAsStr, price, getPairsForPath(bestPath, dexInfo));
     }
 
     private BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
 
-        List<List<String>> askPaths = buildPaths(currencyTokenId, tokenId);
+        List<List<StringWHV>> askPaths = buildPaths(currencyTokenId, tokenId);
 
         BigInteger bestAmountOut = BlockchainUtils.NEGATE_LARGE_BIG_INTEGER;
-        List<String> bestPath = null;
+        List<StringWHV> bestPath = null;
 
-        for (List<String> path : askPaths) {
+        for (List<StringWHV> path : askPaths) {
             try {
                 BigInteger[] resultArrayWei = getAmountsOut(amountWei, dexInfo, path);
                 if (resultArrayWei == null) {
@@ -448,35 +451,36 @@ public class BlockchainPriceService {
         double amountOut = BlockchainUtils.fromWei(bestAmountOut, decimalsTo);
         double price = 1.0 / amountOut * amount;
 
-        return new BestPriceResponse(bestPath, price, getPairsForPath(bestPath, dexInfo));
+        List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
+        return new BestPriceResponse(bestPathAsStr, price, getPairsForPath(bestPath, dexInfo));
     }
 
-    private List<Pair> getPairsForPath(List<String> path, DexInfo dexInfo) {
+    private List<Pair> getPairsForPath(List<StringWHV> path, DexInfo dexInfo) {
         List<Pair> pairs = new ArrayList<>();
         for (int i = 0; i < path.size() - 1; i++) {
-            String tokenFrom = path.get(i);
-            String tokenTo = path.get(i + 1);
+            StringWHV tokenFrom = path.get(i);
+            StringWHV tokenTo = path.get(i + 1);
 
-            long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenFrom, tokenTo);
+            long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
             pairs.add(pairHashCodeToPair.get(pairHashCode));
         }
         return pairs;
     }
 
-    private List<List<String>> buildPaths(String tokenFrom, String tokenTo) {
-        List<List<String>> cacheValue;
+    private List<List<StringWHV>> buildPaths(String tokenFrom, String tokenTo) {
+        List<List<StringWHV>> cacheValue;
         Tuple<String, String> tuple = new Tuple<>(tokenFrom, tokenTo);
         if ((cacheValue = pathCache.get(tuple)) == null) {
-            List<List<String>> result = new ArrayList<>();
+            List<List<StringWHV>> result = new ArrayList<>();
             // add direct path
-            result.add(Arrays.asList(tokenFrom, tokenTo));
+            result.add(Arrays.asList(new StringWHV(tokenFrom), new StringWHV(tokenTo)));
 
             for (List<String> constPathVariant : generatedPathVariants) {
                 // get paths without target coins and add from and to addresses
                 if (!constPathVariant.contains(tokenFrom) && !constPathVariant.contains(tokenTo)) {
-                    List<String> path = new ArrayList<>(constPathVariant);
-                    path.add(0, tokenFrom);
-                    path.add(tokenTo);
+                    List<StringWHV> path = constPathVariant.stream().map(StringWHV::new).collect(Collectors.toList());
+                    path.add(0, new StringWHV(tokenFrom));
+                    path.add(new StringWHV(tokenTo));
                     result.add(path);
                 }
             }
@@ -511,7 +515,7 @@ public class BlockchainPriceService {
 
     // functions from dex contract
 
-    private BigInteger[] getAmountsOut(BigInteger weiAmountIn, DexInfo dexInfo, List<String> path) {
+    private BigInteger[] getAmountsOut(BigInteger weiAmountIn, DexInfo dexInfo, List<StringWHV> path) {
         if (path.size() < 2) {
             return null;
             //throw new BlockchainPriceServiceException("INVALID_PATH");
@@ -552,7 +556,7 @@ public class BlockchainPriceService {
         return numerator.divide(denominator);
     }
 
-    private BigInteger[] getAmountsIn(BigInteger weiAmountOut, DexInfo dexInfo, List<String> path) {
+    private BigInteger[] getAmountsIn(BigInteger weiAmountOut, DexInfo dexInfo, List<StringWHV> path) {
         if (path.size() < 2) {
             return null;
             // throw new BlockchainCalculatePriceException("INVALID_PATH");
@@ -593,12 +597,12 @@ public class BlockchainPriceService {
     }
 
 
-    private Reserves getReserves(DexInfo dexInfo, String tokenA, String tokenB) {
-        long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenA, tokenB);
+    private Reserves getReserves(DexInfo dexInfo, StringWHV tokenA, StringWHV tokenB) {
+        long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenA.getLowerHash(), tokenB.getLowerHash());
         Pair pair = pairHashCodeToPair.get(pairHashCode);
         if (pair != null) {
             Reserves reserves = pair.getReserves();
-            return tokenA.equalsIgnoreCase(pair.getToken0()) ? reserves : new Reserves(reserves.getReserve1(), reserves.getReserve0());
+            return tokenA.getLowerHash() == pair.getToken0LowerHash() ? reserves : new Reserves(reserves.getReserve1(), reserves.getReserve0());
         } else {
             return null;
         }
