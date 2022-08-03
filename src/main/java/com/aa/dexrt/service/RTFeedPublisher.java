@@ -117,7 +117,7 @@ public class RTFeedPublisher {
         if (databankQuote == null){
             return true;
         }
-        return priceResponse.getAskPrice() > databankQuote.getBid();
+        return priceResponse.getAskPrice() < databankQuote.getBid();
     }
 
     public void stop() {
