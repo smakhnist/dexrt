@@ -84,7 +84,6 @@ public class RTFeedPublisher {
                                 PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, subscriptionItem.getAmount());
                                 if (priceResponse != null) {
                                     if (considerDatabankDiff && !checkDatabankDiffPositive(priceResponse, instrument.getPair())) {
-                                        lastResponseCache.put(subscriptionItem, priceResponse);
                                         break;
                                     }
 
