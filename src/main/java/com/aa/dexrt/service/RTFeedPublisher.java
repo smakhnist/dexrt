@@ -3,11 +3,13 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -17,14 +19,19 @@ import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.domain.SubscriptionItem;
+import com.aa.dexrt.service.databank.DatabankService;
+import com.aa.dexrt.service.databank.IDatabankPriceUpdateListener;
+import com.aa.dexrt.service.databank.dto.DatabankQuote;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
+import com.aa.dexrt.util.Tuple;
 import com.aa.ira.common.ntp.NtpDateProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.socket.CloseStatus;
@@ -45,13 +52,23 @@ public class RTFeedPublisher {
 
     private final Map<SubscriptionItem, PriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
-    private final Map<InstrumentKey, List<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
+    private final Map<InstrumentKey, Set<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
+
+    private final DatabankService databankService;
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
+
+    @Value("${dexrt.consider.databank.diff:false}")
+    private boolean considerDatabankDiff;
 
     public void start() {
         if (!isRunning.get()) {
             blockchainPriceService.start();
+            if (considerDatabankDiff) {
+                databankService.subscribe((pair, databankQuote) -> {
+                    // do nothing, using cache map directly in databankService
+                });
+            }
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
                 @Override
                 public void onPriceUpdate(InstrumentKey instrumentKey) {
@@ -61,19 +78,29 @@ public class RTFeedPublisher {
                     if (!CollectionUtils.isEmpty(keyToSubscriptionItems.get(instrumentKey))) {
                         List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
 
+                        List<Tuple<SubscriptionItem, PriceResponse>> feedUpdates = new ArrayList<>();
                         for (SubscriptionItem subscriptionItem : subscriptionItems) {
                             try {
                                 PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, subscriptionItem.getAmount());
                                 if (priceResponse != null) {
+                                    if (considerDatabankDiff && !checkDatabankDiffPositive(priceResponse, instrument.getPair())) {
+                                        break;
+                                    }
+
                                     PriceResponse prevResponse = lastResponseCache.get(subscriptionItem);
                                     if (priceResponse.hasPriceChanged(prevResponse)) {
-                                        onNewFeedUpdate(subscriptionItem, priceResponse);
+                                        feedUpdates.add(new Tuple<>(subscriptionItem, priceResponse));
                                     }
                                     lastResponseCache.put(subscriptionItem, priceResponse);
                                 }
                             } catch (Exception e) {
                                 log.error("Can not get price", e);
                             }
+                        }
+
+                        for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
+                            Tuple<SubscriptionItem, PriceResponse> feedUpdate = feedUpdates.get(i);
+                            onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2());
                         }
                     }
                 }
@@ -84,12 +111,27 @@ public class RTFeedPublisher {
         }
     }
 
+    private boolean checkDatabankDiffPositive(PriceResponse priceResponse, String pair) {
+        DatabankQuote databankQuote = databankService.lastQuote(pair);
+        if (databankQuote == null){
+            return true;
+        }
+        return priceResponse.getAskPrice() < databankQuote.getBid();
+    }
+
     public void stop() {
         isRunning.set(false);
         try {
             blockchainPriceService.stop();
         } catch (IOException e) {
             log.error("Error on stopping blockchainPriceService", e);
+        }
+        if (considerDatabankDiff) {
+            try {
+                databankService.stop();
+            } catch (Exception e) {
+                log.error("Error on stopping databankService", e);
+            }
         }
         closeAllSessions();
     }
@@ -104,7 +146,7 @@ public class RTFeedPublisher {
                         Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
                 sessionsMap.get(item).add(session);
                 InstrumentKey instrumentKey = new InstrumentKey(item.getPair(), DexInfo.valueOf(item.getDex()));
-                keyToSubscriptionItems.putIfAbsent(instrumentKey, new ArrayList<>());
+                keyToSubscriptionItems.putIfAbsent(instrumentKey, new TreeSet<>(Comparator.comparingDouble(SubscriptionItem::getAmount))); // sort in asc
                 keyToSubscriptionItems.get(instrumentKey).add(item);
             }
         } else {
@@ -125,7 +167,7 @@ public class RTFeedPublisher {
                 lastResponseCache.remove(subscriptionItem);
             }
 
-            for (Map.Entry<InstrumentKey, List<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
+            for (Map.Entry<InstrumentKey, Set<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
                 entry.getValue().remove(subscriptionItem);
             }
         }
