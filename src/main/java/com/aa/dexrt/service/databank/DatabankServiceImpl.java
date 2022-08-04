@@ -72,7 +72,6 @@ public class DatabankServiceImpl implements DatabankService {
                         RTQuotesMessage rtQuotesMessage = (RTQuotesMessage) rtMessage;
                         String pair = rtQuotesMessage.getSymbol();
                         DatabankQuote databankQuote = rtQuotesMessage.getData();
-                        databankQuote.setDepartureTime(rtQuotesMessage.getDepartureTime());
                         databankQuoteMap.put(pair, databankQuote);
 
                         updateListener.onPriceUpdate(pair, databankQuote);
