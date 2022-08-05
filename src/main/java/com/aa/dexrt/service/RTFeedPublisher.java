@@ -198,8 +198,8 @@ public class RTFeedPublisher {
             webSocketSessions.remove(session);
             if (webSocketSessions.isEmpty()) {
                 sessionsMap.remove(subscriptionItem);
-                prevResponseCache.remove(subscriptionItem);
-                currentResponseCache.remove(subscriptionItem);
+                prevResponseCache.remove(subscriptionItem.getKey());
+                currentResponseCache.remove(subscriptionItem.getKey());
             }
 
             for (Map.Entry<InstrumentKey, List<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
@@ -243,14 +243,11 @@ public class RTFeedPublisher {
 
     private void respondToSession(WebSocketSession session, TextMessage message) {
         ThreadPoolExecutor sessionDeliveryExecutor = sessionIdToDeliveryExecutor.get(session.getId());
-        sessionDeliveryExecutor.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    session.sendMessage(message);
-                } catch (Exception e) {
-                    log.error("Some exception raised: {}", e.getMessage(), e);
-                }
+        sessionDeliveryExecutor.execute(() -> {
+            try {
+                session.sendMessage(message);
+            } catch (Exception e) {
+                log.error("Some exception raised: {}", e.getMessage(), e);
             }
         });
         healthMonitor.getDeliveryPoolQueueSize().add(sessionDeliveryExecutor.getQueue().size());
