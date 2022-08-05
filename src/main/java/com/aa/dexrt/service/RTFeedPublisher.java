@@ -128,10 +128,12 @@ public class RTFeedPublisher {
 
                 public void onPriceUpdatePersistCache(InstrumentKey instrumentKey){
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
-                    List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
-                    List<SubscriptionItem> itemsNotYetProcessed = subscriptionItems.stream().dropWhile(item -> currentResponseCache.containsKey(item.getKey())).collect(Collectors.toList());
+                    if (!CollectionUtils.isEmpty(keyToSubscriptionItems.get(instrumentKey))) {
+                        List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
+                        List<SubscriptionItem> itemsNotYetProcessed = subscriptionItems.stream().dropWhile(item -> currentResponseCache.containsKey(item.getKey())).collect(Collectors.toList());
 
-                    new CurrentMapCompleteUpdateHandler(blockchainPriceService).handle(itemsNotYetProcessed, instrument, currentResponseCache);
+                        new CurrentMapCompleteUpdateHandler(blockchainPriceService).handle(itemsNotYetProcessed, instrument, currentResponseCache);
+                    }
                 }
             });
             isRunning.set(true);
