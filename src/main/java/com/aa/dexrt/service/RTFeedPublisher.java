@@ -172,7 +172,14 @@ public class RTFeedPublisher {
                 keyToSubscriptionItems.putIfAbsent(instrumentKey, new TreeSet<>(Comparator.comparingDouble(SubscriptionItem::getAmount))); // sort in asc
                 keyToSubscriptionItems.get(instrumentKey).add(item);
 
-                databankDependentSubscriptionItems.putIfAbsent(instrumentKey.getPair(), new TreeSet<>((o1, o2) -> Double.compare(o2.getAmount(), o1.getAmount()))); // yes, reverse order!
+                databankDependentSubscriptionItems.putIfAbsent(instrumentKey.getPair(), new TreeSet<>((o1, o2) -> {
+                    if (o1.getAmount() < o2.getAmount())
+                        return -1;
+                    if (o2.getAmount() > o2.getAmount())
+                        return 1;
+                    else
+                        return 1;
+                })); // yes, reverse order!
                 databankDependentSubscriptionItems.get(instrumentKey.getPair()).add(item);
             }
         } else {
