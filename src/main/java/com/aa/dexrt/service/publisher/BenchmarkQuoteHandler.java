@@ -35,9 +35,16 @@ public class BenchmarkQuoteHandler implements SubscriptionItemsHandler {
         List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates = new ArrayList<>();
         for (SubscriptionItem subscriptionItem : subscriptionItems) {
             try {
-                PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, subscriptionItem.getAmount());
+                // may be we already have price in cache after DexArbSubscriptionItemsHandler has been processed
+                PriceResponse priceResponse = currentResponseCache.get(subscriptionItem.getKey());
+
+                if (priceResponse == null) {
+                    priceResponse = blockchainPriceService.getPrice(instrument, subscriptionItem.getAmount());
+                }
+
                 if (priceResponse != null) {
                     currentResponseCache.put(subscriptionItem.getKey(), priceResponse);
+
                     DatabankQuote databankQuote = databankSupplier.get();
                     if (databankQuote == null || !benchmarkQuotePredicate.testPopulate(priceResponse, databankQuote)) { // if normal condition and no negative spread - we stop there
                         break;
