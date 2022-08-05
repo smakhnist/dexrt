@@ -3,14 +3,12 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,6 +36,7 @@ import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
 import com.aa.dexrt.util.Triple;
 import com.aa.ira.common.ntp.NtpDateProvider;
+import static java.util.Comparator.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -61,8 +60,8 @@ public class RTFeedPublisher {
     private final Map<SubscriptionItemKey, PriceResponse> prevResponseCache = new ConcurrentHashMap<>();
     private final Map<SubscriptionItemKey, PriceResponse> currentResponseCache = new ConcurrentHashMap<>();
 
-    private final Map<InstrumentKey, Set<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
-    private final Map<String, Set<SubscriptionItem>> databankDependentSubscriptionItems = new ConcurrentHashMap<>();
+    private final Map<InstrumentKey, List<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
+    private final Map<String, List<SubscriptionItem>> databankDependentSubscriptionItems = new ConcurrentHashMap<>();
 
     private final DatabankService databankService;
     private final BenchmarkQuotePredicate benchmarkQuotePredicate;
@@ -74,7 +73,7 @@ public class RTFeedPublisher {
         if (!isRunning.get()) {
             blockchainPriceService.start();
             databankService.subscribe((pair, databankQuote) -> {
-                Set<SubscriptionItem> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptySet());
+                List<SubscriptionItem> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptyList());
 
                 for (SubscriptionItem subscriptionItem : subscriptionItems) {
                     PriceResponse priceResponse = currentResponseCache.getOrDefault(subscriptionItem.getKey(), prevResponseCache.get(subscriptionItem.getKey()));
@@ -112,17 +111,18 @@ public class RTFeedPublisher {
                             }
                         }
                         List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates = new DexArbSubscriptionItemsHandler(blockchainPriceService, dexArbPredicate).handle(dexArbItems, instrument, currentResponseCache);
-                        for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
-                            Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
-                            onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
-                        }
+                        sendFeedUpdatesDescOrder(feedUpdates);
 
                         Supplier<DatabankQuote> databankQuoteSupplier = () -> databankService.lastQuote(instrument.getPair());
                         new BenchmarkQuoteHandler(blockchainPriceService, benchmarkQuotePredicate, databankQuoteSupplier).handle(spreadHuntOrBinanceExitItems, instrument, currentResponseCache);
-                        for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
-                            Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
-                            onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
-                        }
+                        sendFeedUpdatesDescOrder(feedUpdates);
+                    }
+                }
+
+                private void sendFeedUpdatesDescOrder(List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates) {
+                    for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
+                        Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
+                        onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
                     }
                 }
 
@@ -169,18 +169,19 @@ public class RTFeedPublisher {
                         Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
                 sessionsMap.get(item).add(session);
                 InstrumentKey instrumentKey = new InstrumentKey(item.getPair(), DexInfo.valueOf(item.getDex()));
-                keyToSubscriptionItems.putIfAbsent(instrumentKey, new TreeSet<>(Comparator.comparingDouble(SubscriptionItem::getAmount))); // sort in asc
+                keyToSubscriptionItems.putIfAbsent(instrumentKey, new ArrayList<>());
                 keyToSubscriptionItems.get(instrumentKey).add(item);
 
-                databankDependentSubscriptionItems.putIfAbsent(instrumentKey.getPair(), new TreeSet<>((o1, o2) -> {
-                    if (o1.getAmount() < o2.getAmount())
-                        return -1;
-                    if (o2.getAmount() > o2.getAmount())
-                        return 1;
-                    else
-                        return 1;
-                })); // yes, reverse order!
+                databankDependentSubscriptionItems.putIfAbsent(instrumentKey.getPair(), new ArrayList<>());
                 databankDependentSubscriptionItems.get(instrumentKey.getPair()).add(item);
+            }
+
+            for (List<SubscriptionItem> listsToSort : keyToSubscriptionItems.values()){
+                listsToSort.sort(comparingDouble(SubscriptionItem::getAmount)); // yes, ascending! sorting!
+            }
+
+            for (List<SubscriptionItem> listsToSort : databankDependentSubscriptionItems.values()){
+                listsToSort.sort((o1, o2) -> Double.compare(o2.getAmount(), o1.getAmount())); // yes, descending! sorting
             }
         } else {
             try {
@@ -201,7 +202,7 @@ public class RTFeedPublisher {
                 currentResponseCache.remove(subscriptionItem);
             }
 
-            for (Map.Entry<InstrumentKey, Set<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
+            for (Map.Entry<InstrumentKey, List<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
                 entry.getValue().remove(subscriptionItem);
             }
         }
