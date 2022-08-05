@@ -274,5 +274,6 @@ public class RTFeedPublisher {
         sessionIdToItems.clear();
         sessionIdToDeliveryExecutor.clear();
         keyToSubscriptionItems.clear();
+        databankDependentSubscriptionItems.clear();
     }
 }
