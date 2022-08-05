@@ -14,6 +14,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferRT;
@@ -22,20 +23,23 @@ import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.domain.SubscriptionItem;
+import com.aa.dexrt.domain.SubscriptionItemKey;
 import com.aa.dexrt.service.databank.DatabankService;
 import com.aa.dexrt.service.databank.dto.DatabankQuote;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
+import com.aa.dexrt.service.publisher.BenchmarkQuoteHandler;
+import com.aa.dexrt.service.publisher.CurrentMapCompleteUpdateHandler;
 import com.aa.dexrt.service.publisher.DexArbSubscriptionItemsHandler;
-import com.aa.dexrt.service.publisher.FastBenchmarkQuoteHandler;
+import com.aa.dexrt.service.publisher.predicates.BenchmarkQuotePredicate;
+import com.aa.dexrt.service.publisher.predicates.DexArbPredicate;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
-import com.aa.dexrt.util.Tuple;
+import com.aa.dexrt.util.Triple;
 import com.aa.ira.common.ntp.NtpDateProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.socket.CloseStatus;
@@ -54,63 +58,43 @@ public class RTFeedPublisher {
     private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
     private final Map<String, ThreadPoolExecutor> sessionIdToDeliveryExecutor = new HashMap<>();
 
-    private final Map<SubscriptionItem, PriceResponse> prevResponseCache = new ConcurrentHashMap<>();
-    private final Map<SubscriptionItem, PriceResponse> currentResponseCache = new ConcurrentHashMap<>();
+    private final Map<SubscriptionItemKey, PriceResponse> prevResponseCache = new ConcurrentHashMap<>();
+    private final Map<SubscriptionItemKey, PriceResponse> currentResponseCache = new ConcurrentHashMap<>();
 
     private final Map<InstrumentKey, Set<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
     private final Map<String, Set<SubscriptionItem>> databankDependentSubscriptionItems = new ConcurrentHashMap<>();
 
     private final DatabankService databankService;
+    private final BenchmarkQuotePredicate benchmarkQuotePredicate;
+    private final DexArbPredicate dexArbPredicate;
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
-
-    @Value("${dexrt.consider.databank.diff:false}")
-    private boolean considerDatabankDiff;
 
     public void start() {
         if (!isRunning.get()) {
             blockchainPriceService.start();
-            if (considerDatabankDiff) {
-                databankService.subscribe((pair, databankQuote) -> {
-                    Set<SubscriptionItem> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptySet());
+            databankService.subscribe((pair, databankQuote) -> {
+                Set<SubscriptionItem> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptySet());
 
-                    for (SubscriptionItem subscriptionItem : subscriptionItems) {
-                        Set<WebSocketSession> sessions = sessionsMap.get(subscriptionItem);
-                        for (WebSocketSession session : sessions) {
-                            onNewFeedUpdate(subscriptionItem, instrument, priceRecord, actualAmountMultipliers.get(i));
+                for (SubscriptionItem subscriptionItem : subscriptionItems) {
+                    PriceResponse priceResponse = currentResponseCache.getOrDefault(subscriptionItem.getKey(), prevResponseCache.get(subscriptionItem.getKey()));
+                    if (priceResponse != null) {
+                        if (benchmarkQuotePredicate.testPopulate(priceResponse, databankQuote)) {
+                            onNewFeedUpdate(subscriptionItem, priceResponse, databankQuote, false);
                         }
                     }
+                }
+            });
 
-                    List<Instrument> instruments = pairToInstruments.get(pair);
-                    if(!CollectionUtils.isEmpty(instruments)) { // list can be null. check is mandatory.
-                        for (Instrument instrument : instruments) {
-                            Map<Double, PriceResponse> offerToPriceResponse = lastPricesMap.get(instrument.getKey());
-                            if (offerToPriceResponse != null) {
-                                int i = 0;
-                                for (Map.Entry<Double, PriceResponse> entry : offerToPriceResponse.entrySet()) {
-                                    PriceRecord priceRecord = buildPriceRecord(entry.getValue(), databankQuote);
-                                    if (priceRecord != null) {
-                                        priceRecord.setIsPrimaryUpdate(false);
-                                        if (feedListener != null) {
-
-                                        }
-                                    }
-                                    ++i;
-                                }
-                            }
-                        }
-                    }
-                });
-            }
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
                 @Override
-                public void onBegin(InstrumentKey instrumentKey) {
+                public void onInit() {
                     prevResponseCache.putAll(currentResponseCache);
                     currentResponseCache.clear();
                 }
 
                 @Override
-                public void onPriceUpdate(InstrumentKey instrumentKey) {
+                public void onPriceUpdateSupply(InstrumentKey instrumentKey) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
                     // new instance cause keyToSubscriptionItems list values are mutable on removeSession()
@@ -124,54 +108,36 @@ public class RTFeedPublisher {
                             } else if (item.getStrategyType() == StrategyType.BINANCE_EXIT || item.getStrategyType() == StrategyType.SPREAD_HUNT){
                                 spreadHuntOrBinanceExitItems.add(item);
                             } else {
-                                throw new IllegalStateException(String.format("Unexpected StrategyType '%s'", item.getStrategyType()))
+                                throw new IllegalStateException(String.format("Unexpected StrategyType '%s'", item.getStrategyType()));
                             }
                         }
-                        new DexArbSubscriptionItemsHandler(blockchainPriceService).handle(dexArbItems, instrument, currentResponseCache,
-                                subscriptionItemPriceResponseTuple -> onNewFeedUpdate(subscriptionItemPriceResponseTuple.getV1(), subscriptionItemPriceResponseTuple.getV2(), null, true));
-
-                        new FastBenchmarkQuoteHandler(blockchainPriceService).handle(spreadHuntOrBinanceExitItems, instrument, currentResponseCache,
-                                subscriptionItemPriceResponseTuple -> onNewFeedUpdate(subscriptionItemPriceResponseTuple.getV1(), subscriptionItemPriceResponseTuple.getV2(), null, true));
-
-                        List<Tuple<SubscriptionItem, PriceResponse>> feedUpdates = new ArrayList<>();
-                        for (SubscriptionItem subscriptionItem : subscriptionItems) {
-                            try {
-                                PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, subscriptionItem.getAmount());
-                                if (priceResponse != null) {
-                                    if (considerDatabankDiff && !checkDatabankDiffPositive(priceResponse, instrument.getPair())) {
-                                        break;
-                                    }
-
-                                    PriceResponse prevResponse = prevResponseCache.get(subscriptionItem);
-                                    if (priceResponse.hasPriceChanged(prevResponse)) {
-                                        feedUpdates.add(new Tuple<>(subscriptionItem, priceResponse));
-                                    }
-                                    prevResponseCache.put(subscriptionItem, priceResponse);
-                                }
-                            } catch (Exception e) {
-                                log.error("Can not get price", e);
-                            }
-                        }
-
+                        List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates = new DexArbSubscriptionItemsHandler(blockchainPriceService, dexArbPredicate).handle(dexArbItems, instrument, currentResponseCache);
                         for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
-                            Tuple<SubscriptionItem, PriceResponse> feedUpdate = feedUpdates.get(i);
-                            onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), null, tr);
+                            Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
+                            onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
+                        }
+
+                        Supplier<DatabankQuote> databankQuoteSupplier = () -> databankService.lastQuote(instrument.getPair());
+                        new BenchmarkQuoteHandler(blockchainPriceService, benchmarkQuotePredicate, databankQuoteSupplier).handle(spreadHuntOrBinanceExitItems, instrument, currentResponseCache);
+                        for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
+                            Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
+                            onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
                         }
                     }
+                }
+
+                public void onPriceUpdatePersistCache(InstrumentKey instrumentKey){
+                    Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
+                    List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
+                    List<SubscriptionItem> itemsNotYetProcessed = subscriptionItems.stream().dropWhile(item -> currentResponseCache.containsKey(item.getKey())).collect(Collectors.toList());
+
+                    new CurrentMapCompleteUpdateHandler(blockchainPriceService).handle(itemsNotYetProcessed, instrument, currentResponseCache);
                 }
             });
             isRunning.set(true);
         } else {
             throw new UnsupportedOperationException("Dexrt engine is already running");
         }
-    }
-
-    private boolean checkDatabankDiffPositive(PriceResponse priceResponse, String pair) {
-        DatabankQuote databankQuote = databankService.lastQuote(pair);
-        if (databankQuote == null){
-            return true;
-        }
-        return priceResponse.getAskPrice() < databankQuote.getBid();
     }
 
     public void stop() {
@@ -181,13 +147,13 @@ public class RTFeedPublisher {
         } catch (IOException e) {
             log.error("Error on stopping blockchainPriceService", e);
         }
-        if (considerDatabankDiff) {
-            try {
-                databankService.stop();
-            } catch (Exception e) {
-                log.error("Error on stopping databankService", e);
-            }
+
+        try {
+            databankService.stop();
+        } catch (Exception e) {
+            log.error("Error on stopping databankService", e);
         }
+
         closeAllSessions();
     }
 
@@ -203,6 +169,9 @@ public class RTFeedPublisher {
                 InstrumentKey instrumentKey = new InstrumentKey(item.getPair(), DexInfo.valueOf(item.getDex()));
                 keyToSubscriptionItems.putIfAbsent(instrumentKey, new TreeSet<>(Comparator.comparingDouble(SubscriptionItem::getAmount))); // sort in asc
                 keyToSubscriptionItems.get(instrumentKey).add(item);
+
+                databankDependentSubscriptionItems.putIfAbsent(instrumentKey.getPair(), new TreeSet<>((o1, o2) -> Double.compare(o2.getAmount(), o1.getAmount()))); // yes, reverse order!
+                databankDependentSubscriptionItems.get(instrumentKey.getPair()).add(item);
             }
         } else {
             try {
