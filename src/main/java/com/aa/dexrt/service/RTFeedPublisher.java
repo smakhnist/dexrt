@@ -36,7 +36,6 @@ import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
 import com.aa.dexrt.util.Triple;
 import com.aa.ira.common.ntp.NtpDateProvider;
-import static java.util.Comparator.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -44,6 +43,8 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+
+import static java.util.Comparator.comparingDouble;
 
 @Slf4j
 @Component
@@ -66,6 +67,7 @@ public class RTFeedPublisher {
     private final DatabankService databankService;
     private final BenchmarkQuotePredicate benchmarkQuotePredicate;
     private final DexArbPredicate dexArbPredicate;
+    private final Map<String, Set<String>> allUpdatesMapping = new ConcurrentHashMap<>(); // pair -> Set of session Ids (pairs to deliver all updates for active positions)
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
@@ -79,7 +81,14 @@ public class RTFeedPublisher {
                     PriceResponse priceResponse = currentResponseCache.getOrDefault(subscriptionItem.getKey(), prevResponseCache.get(subscriptionItem.getKey()));
                     if (priceResponse != null) {
                         if (benchmarkQuotePredicate.testPopulate(priceResponse, databankQuote)) {
-                            onNewFeedUpdate(subscriptionItem, priceResponse, databankQuote, false);
+                            onNewFeedUpdateAllSessions(subscriptionItem, priceResponse, databankQuote, false);
+                        } else {
+                            Set<String> allUpdatesSessionIds = allUpdatesMapping.get(pair);
+                            if (!CollectionUtils.isEmpty(allUpdatesSessionIds)) {
+                                Set<WebSocketSession> allSubscriptionItemSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
+                                Set<WebSocketSession> sessionsForAllUpdates = allSubscriptionItemSessions.stream().filter(s -> allUpdatesSessionIds.contains(s.getId())).collect(Collectors.toSet());
+                                onNewFeedUpdateSpecificSessions(subscriptionItem, priceResponse, databankQuote, false, sessionsForAllUpdates);
+                            }
                         }
                     }
                 }
@@ -96,9 +105,8 @@ public class RTFeedPublisher {
                 public void onPriceUpdateSupply(InstrumentKey instrumentKey) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
-                    // new instance cause keyToSubscriptionItems list values are mutable on removeSession()
-                    if (!CollectionUtils.isEmpty(keyToSubscriptionItems.get(instrumentKey))) {
-                        List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
+                    List<SubscriptionItem> subscriptionItems = keyToSubscriptionItems.get(instrumentKey);
+                    if (!CollectionUtils.isEmpty(subscriptionItems)) {
                         List<SubscriptionItem> dexArbItems = new ArrayList<>();
                         List<SubscriptionItem> spreadHuntOrBinanceExitItems = new ArrayList<>();
                         for (SubscriptionItem item : subscriptionItems) {
@@ -122,17 +130,37 @@ public class RTFeedPublisher {
                 private void sendFeedUpdatesDescOrder(List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates) {
                     for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
                         Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
-                        onNewFeedUpdate(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
+                        onNewFeedUpdateAllSessions(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
                     }
                 }
 
-                public void onPriceUpdatePersistCache(InstrumentKey instrumentKey){
+                public void onPriceUpdatePersistCache(InstrumentKey instrumentKey) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
-                    if (!CollectionUtils.isEmpty(keyToSubscriptionItems.get(instrumentKey))) {
-                        List<SubscriptionItem> subscriptionItems = new ArrayList<>(keyToSubscriptionItems.get(instrumentKey));
-                        List<SubscriptionItem> itemsNotYetProcessed = subscriptionItems.stream().dropWhile(item -> currentResponseCache.containsKey(item.getKey())).collect(Collectors.toList());
+                    List<SubscriptionItem> subscriptionItemList = keyToSubscriptionItems.get(instrumentKey);
+                    if (!CollectionUtils.isEmpty(subscriptionItemList)) {
+                        List<SubscriptionItem> itemsNotYetProcessed = subscriptionItemList.stream().dropWhile(item -> currentResponseCache.containsKey(item.getKey())).collect(Collectors.toList());
 
                         new CurrentMapCompleteUpdateHandler(blockchainPriceService).handle(itemsNotYetProcessed, instrument, currentResponseCache);
+
+                        feedDexUpdatesForAllUpdatesSubscribers(instrumentKey, subscriptionItemList);
+                    }
+                }
+
+                private void feedDexUpdatesForAllUpdatesSubscribers(InstrumentKey instrumentKey, List<SubscriptionItem> subscriptionItemList) {
+                    Set<String> allUpdatesSessionIds = allUpdatesMapping.get(instrumentKey.getPair());
+                    if (!CollectionUtils.isEmpty(allUpdatesSessionIds)) {
+                        for (SubscriptionItem subscriptionItem : subscriptionItemList) {
+                            PriceResponse priceResponse = currentResponseCache.get(subscriptionItem.getKey());
+                            if (priceResponse != null) {
+                                Set<WebSocketSession> allSubscriptionItemSessions = sessionsMap.get(subscriptionItem);
+                                if (!CollectionUtils.isEmpty(allSubscriptionItemSessions)) {
+                                    Set<WebSocketSession> sessionsForAllUpdates =
+                                            allSubscriptionItemSessions.stream().filter(s -> allUpdatesSessionIds.contains(s.getId())).collect(Collectors.toSet());
+                                    DatabankQuote databankQuote = databankService.lastQuote(instrumentKey.getPair());
+                                    onNewFeedUpdateSpecificSessions(subscriptionItem, priceResponse, databankQuote, true, sessionsForAllUpdates);
+                                }
+                            }
+                        }
                     }
                 }
             });
@@ -205,9 +233,33 @@ public class RTFeedPublisher {
             for (Map.Entry<InstrumentKey, List<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
                 entry.getValue().remove(subscriptionItem);
             }
+
+            for (Map.Entry<String, List<SubscriptionItem>> entry : databankDependentSubscriptionItems.entrySet()){
+                entry.getValue().remove(subscriptionItem);
+            }
         }
         sessionIdToItems.remove(session.getId());
         sessionIdToDeliveryExecutor.remove(session.getId());
+
+        for (Set<String> allUpdatesSessionsIds : allUpdatesMapping.values()) {
+            allUpdatesSessionsIds.remove(session.getId());
+        }
+    }
+
+    public void putAllUpdatesEntry(String sessionId, String pair) {
+        if (!sessionIdToItems.containsKey(sessionId)) {
+            throw new IllegalArgumentException("Undefined sessionId to add entry. Seems session isn't subscribed to DexRT");
+        }
+        allUpdatesMapping.putIfAbsent(pair, new HashSet<>());
+        allUpdatesMapping.get(pair).add(sessionId);
+    }
+
+    public void removeAllUpdatesEntry(String sessionId, String pair) {
+        Set<String> sessionIds = allUpdatesMapping.getOrDefault(pair, Collections.emptySet());
+        boolean remove = sessionIds.remove(sessionId);
+        if (!remove){
+            throw new IllegalArgumentException(String.format("Unexpected pair '%s'. No allUpdates subscriptions for this session and pair.", pair));
+        }
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
@@ -217,7 +269,23 @@ public class RTFeedPublisher {
                 .build();
     }
 
-    private void onNewFeedUpdate(SubscriptionItem subscriptionItem, PriceResponse priceResponse, DatabankQuote databankQuote, boolean isPrimary) {
+    private void onNewFeedUpdateAllSessions(SubscriptionItem subscriptionItem, PriceResponse priceResponse, DatabankQuote databankQuote, boolean isPrimary) {
+        Set<WebSocketSession> webSocketSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
+        onNewFeedUpdateSpecificSessions(subscriptionItem, priceResponse, databankQuote, isPrimary, webSocketSessions);
+    }
+
+    private void onNewFeedUpdateSpecificSessions(SubscriptionItem subscriptionItem, PriceResponse priceResponse, DatabankQuote databankQuote, boolean isPrimary, Set<WebSocketSession> sessionsToUpdate) {
+        if (!CollectionUtils.isEmpty(sessionsToUpdate)) {
+            TextMessage message = getDexOfferRTAsTextMessage(subscriptionItem, priceResponse, databankQuote, isPrimary);
+            synchronized (sessionsToUpdate) { // yes. while iterating we must synchronize with list being modified in de() from another thread
+                for (WebSocketSession session : sessionsToUpdate) {
+                    respondToSession(session, message);
+                }
+            }
+        }
+    }
+
+    private TextMessage getDexOfferRTAsTextMessage(SubscriptionItem subscriptionItem, PriceResponse priceResponse, DatabankQuote databankQuote, boolean isPrimary) {
         DexOfferRT dexOfferRT = DexOfferRT.builder()
                 .pair(subscriptionItem.getPair())
                 .dex(subscriptionItem.getDex())
@@ -232,13 +300,7 @@ public class RTFeedPublisher {
                 .benchmarkQuote(databankQuote)
                 .isPrimaryUpdate(isPrimary)
                 .build();
-        TextMessage message = RTServerUtil.toTextMessage(dexOfferRT);
-        Set<WebSocketSession> webSocketSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
-        synchronized (webSocketSessions) { // yes. while iterating we must synchronize with list being modified in removeSession() from another thread
-            for (WebSocketSession session : webSocketSessions) {
-                respondToSession(session, message);
-            }
-        }
+        return RTServerUtil.toTextMessage(dexOfferRT);
     }
 
     private void respondToSession(WebSocketSession session, TextMessage message) {
@@ -272,5 +334,6 @@ public class RTFeedPublisher {
         sessionIdToDeliveryExecutor.clear();
         keyToSubscriptionItems.clear();
         databankDependentSubscriptionItems.clear();
+        allUpdatesMapping.clear();
     }
 }
