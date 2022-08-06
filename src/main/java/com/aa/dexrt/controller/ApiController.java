@@ -29,12 +29,12 @@ public class ApiController {
     }
 
     @PostMapping("/activate-all-updates")
-    public void activateAllUpdates(@RequestParam String sessionId, @RequestParam String pair) {
-        rtFeedPublisher.putAllUpdatesEntry(sessionId, pair);
+    public List<String> activateAllUpdates(@RequestParam String sessionId, @RequestParam String pair) {
+        return rtFeedPublisher.putAllUpdatesEntry(sessionId, pair);
     }
 
     @PostMapping("/deactivate-all-updates")
-    public void deactivateAllUpdates(@RequestParam String sessionId, @RequestParam String pair) {
-        rtFeedPublisher.removeAllUpdatesEntry(sessionId, pair);
+    public List<String> deactivateAllUpdates(@RequestParam String sessionId, @RequestParam String pair) {
+        return rtFeedPublisher.removeAllUpdatesEntry(sessionId, pair);
     }
 }

@@ -246,20 +246,23 @@ public class RTFeedPublisher {
         }
     }
 
-    public void putAllUpdatesEntry(String sessionId, String pair) {
+    public List<String> putAllUpdatesEntry(String sessionId, String pair) {
         if (!sessionIdToItems.containsKey(sessionId)) {
             throw new IllegalArgumentException("Undefined sessionId to add entry. Seems session isn't subscribed to DexRT");
         }
         allUpdatesMapping.putIfAbsent(pair, new HashSet<>());
         allUpdatesMapping.get(pair).add(sessionId);
+
+        return allUpdatesMapping.entrySet().stream().filter(e -> e.getValue().contains(sessionId)).map(Map.Entry::getKey).collect(Collectors.toList());
     }
 
-    public void removeAllUpdatesEntry(String sessionId, String pair) {
+    public List<String> removeAllUpdatesEntry(String sessionId, String pair) {
         Set<String> sessionIds = allUpdatesMapping.getOrDefault(pair, Collections.emptySet());
         boolean remove = sessionIds.remove(sessionId);
-        if (!remove){
+        if (!remove) {
             throw new IllegalArgumentException(String.format("Unexpected pair '%s'. No allUpdates subscriptions for this session and pair.", pair));
         }
+        return allUpdatesMapping.entrySet().stream().filter(e -> e.getValue().contains(sessionId)).map(Map.Entry::getKey).collect(Collectors.toList());
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
