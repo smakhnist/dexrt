@@ -3,13 +3,11 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -20,7 +18,6 @@ import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.domain.SubscriptionItem;
 import com.aa.dexrt.service.databank.DatabankService;
-import com.aa.dexrt.service.databank.IDatabankPriceUpdateListener;
 import com.aa.dexrt.service.databank.dto.DatabankQuote;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
@@ -38,6 +35,8 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
+import static java.util.Comparator.comparingDouble;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -52,7 +51,7 @@ public class RTFeedPublisher {
 
     private final Map<SubscriptionItem, PriceResponse> lastResponseCache = new ConcurrentHashMap<>();
 
-    private final Map<InstrumentKey, Set<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
+    private final Map<InstrumentKey, List<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
 
     private final DatabankService databankService;
 
@@ -146,8 +145,12 @@ public class RTFeedPublisher {
                         Collections.synchronizedSet(new HashSet<>()));  // yes synchronizedList is important. we iterating in respondToClients() in another thread
                 sessionsMap.get(item).add(session);
                 InstrumentKey instrumentKey = new InstrumentKey(item.getPair(), DexInfo.valueOf(item.getDex()));
-                keyToSubscriptionItems.putIfAbsent(instrumentKey, new TreeSet<>(Comparator.comparingDouble(SubscriptionItem::getAmount))); // sort in asc
+                keyToSubscriptionItems.putIfAbsent(instrumentKey, new ArrayList<>()); // sort in asc
                 keyToSubscriptionItems.get(instrumentKey).add(item);
+            }
+
+            for (List<SubscriptionItem> listsToSort : keyToSubscriptionItems.values()){
+                listsToSort.sort(comparingDouble(SubscriptionItem::getAmount)); // yes, ascending! sorting!
             }
         } else {
             try {
@@ -167,7 +170,7 @@ public class RTFeedPublisher {
                 lastResponseCache.remove(subscriptionItem);
             }
 
-            for (Map.Entry<InstrumentKey, Set<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
+            for (Map.Entry<InstrumentKey, List<SubscriptionItem>> entry : keyToSubscriptionItems.entrySet()){
                 entry.getValue().remove(subscriptionItem);
             }
         }
