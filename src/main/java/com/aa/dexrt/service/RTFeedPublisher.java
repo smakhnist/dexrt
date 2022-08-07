@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,6 +69,7 @@ public class RTFeedPublisher {
     private final BenchmarkQuotePredicate benchmarkQuotePredicate;
     private final DexArbPredicate dexArbPredicate;
     private final Map<String, Set<String>> allUpdatesMapping = new ConcurrentHashMap<>(); // pair -> Set of session Ids (pairs to deliver all updates for active positions)
+    private final Map<String, String> clientIdToSessionIdMapping = new HashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
@@ -187,8 +189,9 @@ public class RTFeedPublisher {
         closeAllSessions();
     }
 
-    public void addSession(List<SubscriptionItem> items, WebSocketSession session) {
+    public void addSession(List<SubscriptionItem> items, WebSocketSession session, String clientId) {
         if (isRunning.get()) { // do not accept new sessions if engine not running
+            clientIdToSessionIdMapping.put(clientId, session.getId());
             sessionIdToDeliveryExecutor.putIfAbsent(session.getId(), ThreadUtil.newSingleThreadExecutorExposed());
             sessionIdToItems.putIfAbsent(session.getId(), new HashSet<>());
             for (SubscriptionItem item : items) {
@@ -244,9 +247,11 @@ public class RTFeedPublisher {
         for (Set<String> allUpdatesSessionsIds : allUpdatesMapping.values()) {
             allUpdatesSessionsIds.remove(session.getId());
         }
+        clientIdToSessionIdMapping.entrySet().removeIf(e->e.getValue().equals(session.getId())); // removing clientId record
     }
 
-    public List<String> putAllUpdatesEntry(String sessionId, String pair) {
+    public List<String> putAllUpdatesEntry(String clientId, String pair) {
+        String sessionId = Objects.requireNonNull(clientIdToSessionIdMapping.get(clientId), "Session isn't found for the clientId");
         if (!sessionIdToItems.containsKey(sessionId)) {
             throw new IllegalArgumentException("Undefined sessionId to add entry. Seems session isn't subscribed to DexRT");
         }
@@ -256,7 +261,8 @@ public class RTFeedPublisher {
         return allUpdatesMapping.entrySet().stream().filter(e -> e.getValue().contains(sessionId)).map(Map.Entry::getKey).collect(Collectors.toList());
     }
 
-    public List<String> removeAllUpdatesEntry(String sessionId, String pair) {
+    public List<String> removeAllUpdatesEntry(String clientId, String pair) {
+        String sessionId = Objects.requireNonNull(clientIdToSessionIdMapping.get(clientId), "Session isn't found for the clientId");
         Set<String> sessionIds = allUpdatesMapping.getOrDefault(pair, Collections.emptySet());
         boolean remove = sessionIds.remove(sessionId);
         if (!remove) {
@@ -338,5 +344,6 @@ public class RTFeedPublisher {
         keyToSubscriptionItems.clear();
         databankDependentSubscriptionItems.clear();
         allUpdatesMapping.clear();
+        clientIdToSessionIdMapping.clear();
     }
 }
