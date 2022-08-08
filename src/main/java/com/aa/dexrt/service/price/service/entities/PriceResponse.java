@@ -26,7 +26,6 @@ public class PriceResponse {
     List<Pair> askPairs;
     List<Pair> bidPairs;
     double amount;
-    Long latestChangeBlockNumber;
 
     public boolean hasPriceChanged(PriceResponse priceResponse){
         if (priceResponse == null){

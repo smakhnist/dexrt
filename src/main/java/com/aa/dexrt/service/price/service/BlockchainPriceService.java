@@ -280,7 +280,7 @@ public class BlockchainPriceService {
                 instrumentsUpdated.clear();
             }
 
-            priceUpdateListener.onInit();
+            priceUpdateListener.onInit(lastBlockNumber);
 
             CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
             StopWatch2 totalStopWatch = new StopWatch2();
@@ -395,7 +395,6 @@ public class BlockchainPriceService {
                     .dex(instrument.getPrimaryDexInfo().name())
                     .pair(instrument.getPair())
                     .time(lastUpdateTime)
-                    .latestChangeBlockNumber(lastBlockNumber)
                     .build();
         } else {
             return null;

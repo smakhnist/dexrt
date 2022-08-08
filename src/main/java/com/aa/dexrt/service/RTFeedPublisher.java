@@ -70,6 +70,7 @@ public class RTFeedPublisher {
     private final DexArbPredicate dexArbPredicate;
     private final Map<String, Set<String>> allUpdatesMapping = new ConcurrentHashMap<>(); // pair -> Set of session Ids (pairs to deliver all updates for active positions)
     private final Map<String, String> clientIdToSessionIdMapping = new HashMap<>();
+    private final Long latestBlockNumber;
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
@@ -77,6 +78,7 @@ public class RTFeedPublisher {
         if (!isRunning.get()) {
             blockchainPriceService.start();
             databankService.subscribe((pair, databankQuote) -> {
+                healthMonitor.getLastDatabankUpdateTime().set(databankQuote.getLocalTime());
                 List<SubscriptionItem> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptyList());
 
                 for (SubscriptionItem subscriptionItem : subscriptionItems) {
@@ -98,7 +100,7 @@ public class RTFeedPublisher {
 
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
                 @Override
-                public void onInit() {
+                public void onInit(long blockNumber) {
                     prevResponseCache.putAll(currentResponseCache);
                     currentResponseCache.clear();
                 }
@@ -275,6 +277,7 @@ public class RTFeedPublisher {
         return RTFeedPublisherStats.builder()
                 .activeSessions(sessionIdToItems.size())
                 .subscriptionItems(sessionsMap.size())
+                .allUpdatesMapping(allUpdatesMapping)
                 .build();
     }
 
@@ -303,7 +306,7 @@ public class RTFeedPublisher {
                 .askPath(priceResponse.getAskPath())
                 .bidPath(priceResponse.getBidPath())
                 .amount(subscriptionItem.getAmount())
-                .latestChangeBlockNumber(priceResponse.getLatestChangeBlockNumber())
+                .latestChangeBlockNumber(latestBlockNumber)
                 .time(priceResponse.getTime())
                 .departureTime(NtpDateProvider.getAsLong())
                 .benchmarkQuote(databankQuote)
