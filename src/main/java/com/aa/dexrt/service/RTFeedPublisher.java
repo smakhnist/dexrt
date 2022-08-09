@@ -101,6 +101,7 @@ public class RTFeedPublisher {
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
                 @Override
                 public void onInit(long blockNumber) {
+                    latestBlockNumber = blockNumber;
                     prevResponseCache.putAll(currentResponseCache);
                     currentResponseCache.clear();
                 }
