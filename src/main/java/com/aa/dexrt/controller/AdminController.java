@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static java.util.Objects.requireNonNullElse;
 
-@RestController()
+@RestController
 @RequestMapping("/dexrt")
 @RequiredArgsConstructor
 public class AdminController {

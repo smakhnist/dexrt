@@ -17,8 +17,7 @@ public enum OperationRequestType {
 
     public static OperationRequestType fromString(String operationAsString) {
         for (OperationRequestType operationRequestType : values()) {
-            if (operationRequestType.name().equalsIgnoreCase(operationAsString) ||
-                    operationRequestType.name().replace("_", "").equalsIgnoreCase(operationAsString)) {
+            if (operationRequestType.name().equalsIgnoreCase(operationAsString)){
                 return operationRequestType;
             }
         }

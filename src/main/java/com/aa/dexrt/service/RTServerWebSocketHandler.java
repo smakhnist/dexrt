@@ -16,7 +16,9 @@ import com.aa.dexrt.api.RTWelcomeMessage;
 import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
+import com.aa.dexrt.api.request.StrategyType;
 import com.aa.dexrt.domain.SubscriptionItem;
+import com.aa.dexrt.domain.SubscriptionItemKey;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +60,8 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
         try {
             if (!operationRequestType.isSystem()) {
-                handleSubscribeOperation(session, requestVO);
+                StrategyType strategyType = StrategyType.valueOf(requestVO.getStrategyType().toUpperCase());
+                handleSubscribeOperation(session, requestVO, strategyType);
             } else {
                 systemRequestsHandler.execute(new SystemTask(requestVO, operationRequestType, session));
             }
@@ -68,18 +71,19 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO) {
+    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO, StrategyType strategyType) {
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
         for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
-            SubscriptionItem.SubscriptionItemBuilder subscriptionItemBuilder = SubscriptionItem.builder()
+            SubscriptionItemKey subscriptionItemKey = SubscriptionItemKey.builder()
                     .dex(instrumentRequest.getDex())
                     .pair(instrumentRequest.getPair())
-                    .amount(instrumentRequest.getAmount());
+                    .amount(instrumentRequest.getAmount())
+                    .build();
 
-            subscriptionItems.add(subscriptionItemBuilder.build());
+            subscriptionItems.add(new SubscriptionItem(subscriptionItemKey, strategyType));
         }
 
-        publisher.addSession(subscriptionItems, session);
+        publisher.addSession(subscriptionItems, session, requestVO.getClientId());
     }
 
     @Override
