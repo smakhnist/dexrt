@@ -70,7 +70,7 @@ public class RTFeedPublisher {
     private final DexArbPredicate dexArbPredicate;
     private final Map<String, Set<String>> allUpdatesMapping = new ConcurrentHashMap<>(); // pair -> Set of session Ids (pairs to deliver all updates for active positions)
     private final Map<String, String> clientIdToSessionIdMapping = new HashMap<>();
-    private final Long latestBlockNumber;
+    private Long latestBlockNumber;
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
 
