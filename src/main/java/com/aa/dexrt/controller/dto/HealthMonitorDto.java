@@ -16,15 +16,9 @@ import lombok.Setter;
 public class HealthMonitorDto {
 
     private CurrMaxAvgDto dexQuotesCallTotalTime;
-    private CurrMaxAvgDto dexCacheUpdateCallTotalTime;
-
-
     private CurrMaxAvgDto deliveryPoolQueueSize;
     private Date lastDexPriceServiceUpdateTime;
-    private Date lastDatabankUpdateTime;
-    private long diffSeconds;
 
     private int activeSessions;
     private int subscriptionItems;
-    private Map<String, Set<String>> allUpdatesMapping;
 }

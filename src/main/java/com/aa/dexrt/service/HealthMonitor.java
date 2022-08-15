@@ -11,16 +11,13 @@ import org.springframework.stereotype.Component;
 @Getter
 public class HealthMonitor {
     private final AtomicLong lastDexPriceServiceUpdateTime = new AtomicLong();
-    private final AtomicLong lastDatabankUpdateTime = new AtomicLong();
 
     private final CurrMaxAvg dexQuotesCallTotalTime = new CurrMaxAvg();
-    private final CurrMaxAvg dexCacheUpdateCallTotalTime = new CurrMaxAvg();
 
     private final CurrMaxAvg deliveryPoolQueueSize = new CurrMaxAvg();
 
     public HealthMonitor reset() {
         dexQuotesCallTotalTime.reset();
-        dexCacheUpdateCallTotalTime.reset();
 
         deliveryPoolQueueSize.reset();
 
