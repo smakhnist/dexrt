@@ -1,5 +1,7 @@
 package com.aa.dexrt.api.request;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +19,6 @@ public class InstrumentRequest {
     @JsonProperty(value = "dex", required = true)
     private String dex;
 
-    @JsonProperty(value = "amount", required = true)
-    private double amount;
+    @JsonProperty(value = "amounts", required = true)
+    private List<Double> amounts;
 }

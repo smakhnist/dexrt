@@ -280,8 +280,6 @@ public class BlockchainPriceService {
                 instrumentsUpdated.clear();
             }
 
-            priceUpdateListener.onInit(lastBlockNumber);
-
             CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
             StopWatch2 totalStopWatch = new StopWatch2();
 
@@ -290,41 +288,18 @@ public class BlockchainPriceService {
                     @Override
                     public void run() {
                         try {
-                            chunk.forEach(instrumentKey -> priceUpdateListener.onPriceUpdateSupply(instrumentKey));
+                            chunk.forEach(instrumentKey -> priceUpdateListener.onUpdate(instrumentKey, lastBlockNumber));
                         } catch (Throwable e) {
                             log.error("Error onProcessed():", e);
                         } finally {
                             countDownLatch.countDown();
                             if (countDownLatch.getCount() == 0){
                                 healthMonitor.getDexQuotesCallTotalTime().add(totalStopWatch.stop());
-                                updateRemainPricesForCache(chunks);
                             }
                         }
                     }
                 });
             }
-        }
-    }
-
-    private void updateRemainPricesForCache(List<List<InstrumentKey>> chunks) {
-        CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
-        StopWatch2 cacheTimeStopWatch = new StopWatch2();
-        for (List<InstrumentKey> chunk : chunks) {
-            executorService.submit(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        chunk.forEach(instrumentKey -> priceUpdateListener.onPriceUpdatePersistCache(instrumentKey));
-                    } catch (Throwable e) {
-                        log.error("Error onProcessed():", e);
-                    } finally {
-                        countDownLatch.countDown();
-                        if (countDownLatch.getCount() == 0){
-                            healthMonitor.getDexCacheUpdateCallTotalTime().add(cacheTimeStopWatch.stop());
-                        }
-                    }
-                }
-            });
         }
     }
 

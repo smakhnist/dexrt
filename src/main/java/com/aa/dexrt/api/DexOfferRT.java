@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.ToString;
 
 import java.util.List;
@@ -29,14 +30,9 @@ public class DexOfferRT extends RTMessage {
     private List<OfferLevel> offerLevels;
 
     @JsonProperty(value = "departure_time")
+    @Setter
     private long departureTime;
 
     @JsonProperty(value="latest_change_block_number")
     private Long latestChangeBlockNumber;
-
-    @JsonProperty(value="is_primary_update")
-    private Boolean isPrimaryUpdate;
-
-    @JsonProperty(value="benchmark_quote")
-    private DatabankQuote benchmarkQuote;
 }
