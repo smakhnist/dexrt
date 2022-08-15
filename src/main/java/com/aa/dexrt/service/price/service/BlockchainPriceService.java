@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import javax.annotation.PostConstruct;
 
 import com.aa.dexrt.configuration.ConfigurationConstants;
+import com.aa.dexrt.domain.DexCommissions;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
@@ -26,6 +27,7 @@ import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.blockchain.abi.PairAbi;
 import com.aa.dexrt.service.blockchain.abi.providers.FactoryAbiProvider;
 import com.aa.dexrt.service.blockchain.abi.providers.PairAbiProvider;
+import com.aa.dexrt.service.commissions.DexCommissionsAdjusterProvider;
 import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.Pair;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
@@ -104,6 +106,7 @@ public class BlockchainPriceService {
 
     private final InstrumentService instrumentService;
     private final TokenInfoService tokenInfoService;
+    private final DexCommissionsAdjusterProvider dexCommissionsAdjusterProvider;
 
     private IPriceUpdateListener priceUpdateListener;
 
@@ -114,6 +117,7 @@ public class BlockchainPriceService {
     private final Map<String, Pair> pairTokenIdToPair = new HashMap<>();
     private final Map<InstrumentKey, Set<Pair>> instrumentKeyToPairs = new HashMap<>();
     private final Set<InstrumentKey> notSupportedInstruments = new HashSet<>();
+    private final Map<Long, DexCommissions> pairHashCodeToCommissions = new HashMap<>();
 
     private final Set<InstrumentKey> instrumentsUpdated = new HashSet<>();
 
@@ -177,7 +181,7 @@ public class BlockchainPriceService {
         for (Instrument instrument : instrumentsList) {
             String factoryId = instrument.getPrimaryDexInfo().getFactoryContractTokenId();
 
-            String dexName = instrument.getPrimaryDexInfo().name();
+            DexInfo dexInfo = instrument.getPrimaryDexInfo();
 
             List<List<StringWHV>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
 
@@ -189,8 +193,8 @@ public class BlockchainPriceService {
                     StringWHV tokenFrom = path.get(i);
                     StringWHV tokenTo = path.get(i + 1);
 
-                    long pairHashCode1 = Pair.buildPairHashCode(dexName, tokenFrom.getLowerHash(), tokenTo.getLowerHash());
-                    long pairHashCode2 = Pair.buildPairHashCode(dexName, tokenTo.getLowerHash(), tokenFrom.getLowerHash());
+                    long pairHashCode1 = Pair.buildPairHashCode(dexInfo.name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
+                    long pairHashCode2 = Pair.buildPairHashCode(dexInfo.name(), tokenTo.getLowerHash(), tokenFrom.getLowerHash());
 
                     if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
                         try {
@@ -202,7 +206,7 @@ public class BlockchainPriceService {
                                 String token0 = pairAbi.token0().send();
                                 String token1 = pairAbi.token1().send();
 
-                                Pair pair = new Pair(dexName, token0, token1);
+                                Pair pair = new Pair(dexInfo.name(), token0, token1);
 
                                 pairHashCodeToPair.put(pairHashCode1, pair);
                                 pairHashCodeToPair.put(pairHashCode2, pair);
@@ -210,6 +214,11 @@ public class BlockchainPriceService {
                                 pairTokenIdToPair.put(pairTokenId, pair);
 
                                 instrumentKeyToPairs.get(instrument.getKey()).add(pair);
+
+                                DexCommissions dexCommissions = dexCommissionsAdjusterProvider.getCommissionsCalculator(instrument.getPrimaryDexInfo()).adjustDexCommissions(dexInfo.getDexInfoDefaultCommissions(), pairTokenId);
+
+                                pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
+                                pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
 
                                 addresses.add(pairTokenId);
                             }
@@ -222,7 +231,7 @@ public class BlockchainPriceService {
                 }
             }
 
-            if (!isHavePairsForInstrument(instrument, dexName, paths)) {
+            if (!isHavePairsForInstrument(instrument, dexInfo.name(), paths)) {
                 notSupportedInstruments.add(instrument.getKey());
             }
 
@@ -545,12 +554,16 @@ public class BlockchainPriceService {
         BigInteger[] amounts = new BigInteger[path.size()];
         amounts[0] = weiAmountIn;
         for (int i = 0; i < path.size() - 1; i++) {
-            Reserves reserves = getReserves(dexInfo, path.get(i), path.get(i + 1));
+            StringWHV token0 = path.get(i);
+            StringWHV token1 = path.get(i + 1);
+            Reserves reserves = getReserves(dexInfo, token0, token1);
             if (reserves == null) {
                 return null;
                 // throw new BlockchainCalculatePriceException("Pair not exists");
             }
-            BigInteger amountOut = getAmountOut(amounts[i], dexInfo, reserves.getReserve0(), reserves.getReserve1());
+            long pairHash = Pair.buildPairHashCode(dexInfo.name(), token0.getLowerHash(), token1.getLowerHash());
+            DexCommissions dexCommissions = pairHashCodeToCommissions.get(pairHash);
+            BigInteger amountOut = getAmountOut(amounts[i], dexCommissions, reserves.getReserve0(), reserves.getReserve1());
             if (amountOut == null) {
                 return null;
             }
@@ -560,7 +573,7 @@ public class BlockchainPriceService {
     }
 
 
-    private BigInteger getAmountOut(BigInteger weiAmountIn, DexInfo dexInfo, BigInteger reserveIn, BigInteger reserveOut) {
+    private BigInteger getAmountOut(BigInteger weiAmountIn, DexCommissions dexCommissions, BigInteger reserveIn, BigInteger reserveOut) {
         if (weiAmountIn.compareTo(BigInteger.ZERO) <= 0) {
             return null;
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_INPUT_AMOUNT");
@@ -571,9 +584,9 @@ public class BlockchainPriceService {
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
         }
 
-        BigInteger amountInWithFee = weiAmountIn.multiply(BigInteger.valueOf(dexInfo.getDexFeeValue()));
+        BigInteger amountInWithFee = weiAmountIn.multiply(BigInteger.valueOf(dexCommissions.getDexFeeValue()));
         BigInteger numerator = amountInWithFee.multiply(reserveOut);
-        BigInteger denominator = reserveIn.multiply(BigInteger.valueOf(dexInfo.getDexFeeBase())).add(amountInWithFee);
+        BigInteger denominator = reserveIn.multiply(BigInteger.valueOf(dexCommissions.getDexFeeBase())).add(amountInWithFee);
         return numerator.divide(denominator);
     }
 
@@ -586,12 +599,16 @@ public class BlockchainPriceService {
         BigInteger[] amounts = new BigInteger[path.size()];
         amounts[path.size() - 1] = weiAmountOut;
         for (int i = path.size() - 1; i > 0; i--) {
-            Reserves reserves = getReserves(dexInfo, path.get(i - 1), path.get(i));
+            StringWHV token0 = path.get(i - 1);
+            StringWHV token1 = path.get(i);
+            Reserves reserves = getReserves(dexInfo, token0, token1);
             if (reserves == null) {
                 return null;
                 // throw new BlockchainCalculatePriceException("Pair not exists");
             }
-            BigInteger amountIn = getAmountIn(amounts[i], dexInfo, reserves.getReserve0(), reserves.getReserve1());
+            long pairHash = Pair.buildPairHashCode(dexInfo.name(), token0.getLowerHash(), token1.getLowerHash());
+            DexCommissions dexCommissions = pairHashCodeToCommissions.get(pairHash);
+            BigInteger amountIn = getAmountIn(amounts[i], dexCommissions, reserves.getReserve0(), reserves.getReserve1());
             if (amountIn == null) {
                 return null;
             }
@@ -601,7 +618,7 @@ public class BlockchainPriceService {
     }
 
 
-    private BigInteger getAmountIn(BigInteger weiAmountOut, DexInfo dexInfo, BigInteger reserveIn, BigInteger reserveOut) {
+    private BigInteger getAmountIn(BigInteger weiAmountOut, DexCommissions dexCommissions, BigInteger reserveIn, BigInteger reserveOut) {
         if (weiAmountOut.compareTo(BigInteger.ZERO) <= 0) {
             return null;
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_OUTPUT_AMOUNT");
@@ -612,8 +629,8 @@ public class BlockchainPriceService {
             // throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
         }
 
-        BigInteger numerator = reserveIn.multiply(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeBase()));
-        BigInteger denominator = reserveOut.subtract(weiAmountOut).multiply(BigInteger.valueOf(dexInfo.getDexFeeValue()));
+        BigInteger numerator = reserveIn.multiply(weiAmountOut).multiply(BigInteger.valueOf(dexCommissions.getDexFeeBase()));
+        BigInteger denominator = reserveOut.subtract(weiAmountOut).multiply(BigInteger.valueOf(dexCommissions.getDexFeeValue()));
         return numerator.divide(denominator).add(BigInteger.ONE);
     }
 
