@@ -3,6 +3,7 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -70,9 +71,7 @@ public class RTFeedPublisher {
                         }
                     }
 
-                    List<ClientSubscription> subscriptionItems = keyToSubscriptions.getOrDefault(instrumentKey, Collections.emptyList());
-
-                    for (ClientSubscription subItem : subscriptionItems) {
+                    for (ClientSubscription subItem : clientSubscriptionList) {
                         Set<Double> amounts = subItem.getAmounts().get(instrumentKey);
                         List<OfferLevel> levels = new ArrayList<>();
                         for (double amount : amounts) {
@@ -82,6 +81,8 @@ public class RTFeedPublisher {
                                         priceResponse.getBidPath()));
                             }
                         }
+
+                        levels.sort(Comparator.comparingDouble(OfferLevel::getAmount));
 
                         DexOfferRT dexOfferRT = DexOfferRT.builder().dex(instrumentKey.getDex().toString())
                                 .time(NtpDateProvider.getAsLong())
