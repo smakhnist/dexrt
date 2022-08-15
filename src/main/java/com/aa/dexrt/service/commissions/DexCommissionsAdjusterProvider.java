@@ -48,6 +48,9 @@ public class DexCommissionsAdjusterProvider {
                 case BISWAP:
                     dexCommissionsCalculator = new BiswapCommissionsAdjuster(web3j, credentials, staticGasProvider);
                     break;
+                case MDEX:
+                    dexCommissionsCalculator = new MdexCommissionsAdjuster(web3j, credentials, staticGasProvider);
+                    break;
                 default:
                     dexCommissionsCalculator = new DefaultDexCommissionsAdjuster();
             }
