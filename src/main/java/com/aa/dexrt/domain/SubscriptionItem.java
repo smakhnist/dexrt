@@ -7,7 +7,7 @@ import lombok.Data;
 @AllArgsConstructor
 @Data
 public class SubscriptionItem {
-    private SubscriptionItemKey key;
+    private LevelItemKey key;
     private StrategyType strategyType;
 
     public String getPair() {

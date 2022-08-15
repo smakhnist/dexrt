@@ -18,7 +18,7 @@ import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
 import com.aa.dexrt.api.request.StrategyType;
 import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.domain.SubscriptionItemKey;
+import com.aa.dexrt.domain.LevelItemKey;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -74,7 +74,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO, StrategyType strategyType) {
         List<SubscriptionItem> subscriptionItems = new ArrayList<>();
         for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
-            SubscriptionItemKey subscriptionItemKey = SubscriptionItemKey.builder()
+            LevelItemKey subscriptionItemKey = LevelItemKey.builder()
                     .dex(instrumentRequest.getDex())
                     .pair(instrumentRequest.getPair())
                     .amount(instrumentRequest.getAmount())

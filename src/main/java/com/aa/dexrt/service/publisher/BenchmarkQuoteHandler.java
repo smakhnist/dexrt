@@ -3,18 +3,17 @@ package com.aa.dexrt.service.publisher;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.domain.SubscriptionItemKey;
+import com.aa.dexrt.domain.LevelItemKey;
+import com.aa.dexrt.domain.SubscriptionItem2;
 import com.aa.dexrt.service.databank.dto.DatabankQuote;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.service.publisher.predicates.BenchmarkQuotePredicate;
 import com.aa.dexrt.util.Triple;
-import com.aa.dexrt.util.Tuple;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -31,8 +30,7 @@ public class BenchmarkQuoteHandler implements SubscriptionItemsHandler {
     }
 
     @Override
-    public List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> handle(List<SubscriptionItem> subscriptionItems, Instrument instrument, Map<SubscriptionItemKey, PriceResponse> currentResponseCache) {
-        List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates = new ArrayList<>();
+    public void handle(List<SubscriptionItem2> subscriptionItems, Instrument instrument, Map<LevelItemKey, PriceResponse> currentResponseCache) {
         for (SubscriptionItem subscriptionItem : subscriptionItems) {
             try {
                 // may be we already have price in cache after DexArbSubscriptionItemsHandler has been processed
@@ -49,13 +47,10 @@ public class BenchmarkQuoteHandler implements SubscriptionItemsHandler {
                     if (databankQuote == null || !benchmarkQuotePredicate.testPopulate(priceResponse, databankQuote)) { // if normal condition and no negative spread - we stop there
                         break;
                     }
-
-                    feedUpdates.add(new Triple<>(subscriptionItem, priceResponse, databankQuote));
                 }
             } catch (Exception e) {
                 log.error("Can not get price", e);
             }
         }
-        return feedUpdates;
     }
 }

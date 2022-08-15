@@ -17,12 +17,14 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferRT;
+import com.aa.dexrt.api.OfferLevel;
 import com.aa.dexrt.api.request.StrategyType;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.domain.SubscriptionItemKey;
+import com.aa.dexrt.domain.SubscriptionItem2;
+import com.aa.dexrt.domain.LevelItemKey;
 import com.aa.dexrt.service.databank.DatabankService;
 import com.aa.dexrt.service.databank.dto.DatabankQuote;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
@@ -35,7 +37,6 @@ import com.aa.dexrt.service.publisher.predicates.BenchmarkQuotePredicate;
 import com.aa.dexrt.service.publisher.predicates.DexArbPredicate;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
-import com.aa.dexrt.util.Triple;
 import com.aa.ira.common.ntp.NtpDateProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,21 +56,24 @@ public class RTFeedPublisher {
     private final InstrumentService instrumentService;
     private final HealthMonitor healthMonitor;
 
-    private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
-    private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
+//    private final Map<SubscriptionItem, Set<WebSocketSession>> sessionsMap = new ConcurrentHashMap<>();
+//    private final Map<String, Set<SubscriptionItem>> sessionIdToItems = new HashMap<>();
     private final Map<String, ThreadPoolExecutor> sessionIdToDeliveryExecutor = new HashMap<>();
+    private final Map<StrategyType, List<SubscriptionItem2>> strategyType2Subscriptions = new HashMap<>();
 
-    private final Map<SubscriptionItemKey, PriceResponse> prevResponseCache = new ConcurrentHashMap<>();
-    private final Map<SubscriptionItemKey, PriceResponse> currentResponseCache = new ConcurrentHashMap<>();
+    private final Map<LevelItemKey, PriceResponse> prevResponseCache = new ConcurrentHashMap<>();
+    private final Map<LevelItemKey, PriceResponse> currentResponseCache = new ConcurrentHashMap<>();
 
-    private final Map<InstrumentKey, List<SubscriptionItem>> keyToSubscriptionItems = new ConcurrentHashMap<>();
-    private final Map<String, List<SubscriptionItem>> databankDependentSubscriptionItems = new ConcurrentHashMap<>();
+    private final Map<InstrumentKey, List<SubscriptionItem2>> keyToSubscriptionItems = new ConcurrentHashMap<>();
+    private final Map<String, List<SubscriptionItem2>> databankDependentSubscriptionItems = new ConcurrentHashMap<>();
 
     private final DatabankService databankService;
     private final BenchmarkQuotePredicate benchmarkQuotePredicate;
     private final DexArbPredicate dexArbPredicate;
     private final Map<String, Set<String>> allUpdatesMapping = new ConcurrentHashMap<>(); // pair -> Set of session Ids (pairs to deliver all updates for active positions)
     private final Map<String, String> clientIdToSessionIdMapping = new HashMap<>();
+
+    private Map<String, Map<DexInfo, DexOfferRT>> lastDexOfferCache = new HashMap<>();
     private Long latestBlockNumber;
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
@@ -79,19 +83,23 @@ public class RTFeedPublisher {
             blockchainPriceService.start();
             databankService.subscribe((pair, databankQuote) -> {
                 healthMonitor.getLastDatabankUpdateTime().set(databankQuote.getLocalTime());
-                List<SubscriptionItem> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptyList());
+                List<SubscriptionItem2> subscriptionItems = Optional.ofNullable(databankDependentSubscriptionItems.get(pair)).orElse(Collections.emptyList());
 
-                for (SubscriptionItem subscriptionItem : subscriptionItems) {
-                    PriceResponse priceResponse = currentResponseCache.getOrDefault(subscriptionItem.getKey(), prevResponseCache.get(subscriptionItem.getKey()));
-                    if (priceResponse != null) {
-                        if (benchmarkQuotePredicate.testPopulate(priceResponse, databankQuote)) {
-                            onNewFeedUpdateAllSessions(subscriptionItem, priceResponse, databankQuote, false);
+                for (SubscriptionItem2 subscriptionItem : subscriptionItems) {
+                    DexOfferRT dexOfferRT = lastDexOfferCache.get(pair);
+                    for (Map.Entry<DexInfo, DexOfferRT> entry : lastDexOfferCache.entrySet()){
+
+                    }
+                    if (dexOfferRT != null) {
+
+                        if (benchmarkQuotePredicate.testPopulate(dexOfferRT, databankQuote)) {
+                            onNewFeedUpdateAllSessions(subscriptionItem, dexOfferRT, databankQuote, false);
                         } else {
                             Set<String> allUpdatesSessionIds = allUpdatesMapping.get(pair);
                             if (!CollectionUtils.isEmpty(allUpdatesSessionIds)) {
                                 Set<WebSocketSession> allSubscriptionItemSessions = sessionsMap.getOrDefault(subscriptionItem, Collections.emptySet());
                                 Set<WebSocketSession> sessionsForAllUpdates = allSubscriptionItemSessions.stream().filter(s -> allUpdatesSessionIds.contains(s.getId())).collect(Collectors.toSet());
-                                onNewFeedUpdateSpecificSessions(subscriptionItem, priceResponse, databankQuote, false, sessionsForAllUpdates);
+                                onNewFeedUpdateSpecificSessions(subscriptionItem, dexOfferRT, databankQuote, false, sessionsForAllUpdates);
                             }
                         }
                     }
@@ -110,38 +118,56 @@ public class RTFeedPublisher {
                 public void onPriceUpdateSupply(InstrumentKey instrumentKey) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
-                    List<SubscriptionItem> subscriptionItems = keyToSubscriptionItems.get(instrumentKey);
+                    List<SubscriptionItem2> subscriptionItems = keyToSubscriptionItems.get(instrumentKey);
                     if (!CollectionUtils.isEmpty(subscriptionItems)) {
-                        List<SubscriptionItem> dexArbItems = new ArrayList<>();
-                        List<SubscriptionItem> spreadHuntOrBinanceExitItems = new ArrayList<>();
-                        for (SubscriptionItem item : subscriptionItems) {
-                            if (item.getStrategyType() == StrategyType.DEX_ARBITRAGE) {
-                                dexArbItems.add(item);
-                            } else if (item.getStrategyType() == StrategyType.BINANCE_EXIT || item.getStrategyType() == StrategyType.SPREAD_HUNT){
-                                spreadHuntOrBinanceExitItems.add(item);
-                            } else {
-                                throw new IllegalStateException(String.format("Unexpected StrategyType '%s'", item.getStrategyType()));
+                        Set<LevelItemKey> dexArbItems = new HashSet<>();
+                        Set<LevelItemKey> spreadHuntOrBinanceExitItems = new HashSet<>();
+
+                        List<SubscriptionItem2> dexArbSubscriptionItems = strategyType2Subscriptions.getOrDefault(StrategyType.DEX_ARBITRAGE, Collections.emptyList());
+
+                        for (SubscriptionItem2 subItem : dexArbSubscriptionItems) {
+                            for (Map.Entry<InstrumentKey, List<Double>> pairToAmount : subItem.getAmounts().entrySet()) {
+                                List<Double> amounts = pairToAmount.getValue();
+                                amounts.stream().map(amount -> new LevelItemKey(pairToAmount.getKey(), amount)).forEach(dexArbItems::add);
                             }
                         }
-                        List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates = new DexArbSubscriptionItemsHandler(blockchainPriceService, dexArbPredicate).handle(dexArbItems, instrument, currentResponseCache);
-                        sendFeedUpdatesDescOrder(feedUpdates);
+
+                        new DexArbSubscriptionItemsHandler(blockchainPriceService, dexArbPredicate).handle(dexArbItems, instrument, currentResponseCache);
+                        for (SubscriptionItem2 subItem : dexArbSubscriptionItems) {
+                            List<Double> amounts = subItem.getAmounts().get(instrumentKey);
+                            List<OfferLevel> levels = new ArrayList<>();
+                            for (double amount : amounts) {
+                                PriceResponse priceResponse = currentResponseCache.get(new LevelItemKey(instrumentKey, amount));
+                                if (priceResponse != null) {
+                                    levels.add(new OfferLevel(amount, priceResponse.getBidPrice(), priceResponse.getAskPrice(), priceResponse.getAskPath(), priceResponse.getBidPath()));
+                                }
+                            }
+                            if (!levels.isEmpty()) {
+                                DexOfferRT dexOfferRT = DexOfferRT.builder().dex(instrumentKey.getDex().toString())
+                                        .time(NtpDateProvider.getAsLong())
+                                        .pair(instrumentKey.getPair())
+                                        .latestChangeBlockNumber(latestBlockNumber)
+                                        .isPrimaryUpdate(true)
+                                        .offerLevels(levels)
+                                        .build();
+                                sendDexOffer(subItem, dexOfferRT);
+                            }
+                        }
+
+
+                        List<SubscriptionItem2> spreadHuntOrBinanceExitItems = com.aa.dexrt.util.CollectionUtils.joinLists(
+                                strategyType2Subscriptions.get(StrategyType.BINANCE_EXIT),
+                                strategyType2Subscriptions.get(StrategyType.SPREAD_HUNT));
 
                         Supplier<DatabankQuote> databankQuoteSupplier = () -> databankService.lastQuote(instrument.getPair());
                         new BenchmarkQuoteHandler(blockchainPriceService, benchmarkQuotePredicate, databankQuoteSupplier).handle(spreadHuntOrBinanceExitItems, instrument, currentResponseCache);
-                        sendFeedUpdatesDescOrder(feedUpdates);
-                    }
-                }
 
-                private void sendFeedUpdatesDescOrder(List<Triple<SubscriptionItem, PriceResponse, DatabankQuote>> feedUpdates) {
-                    for (int i = feedUpdates.size() - 1; i >= 0; i--) { // sending in desc order (larger amount first)
-                        Triple<SubscriptionItem, PriceResponse, DatabankQuote> feedUpdate = feedUpdates.get(i);
-                        onNewFeedUpdateAllSessions(feedUpdate.getV1(), feedUpdate.getV2(), feedUpdate.getV3(), true);
                     }
                 }
 
                 public void onPriceUpdatePersistCache(InstrumentKey instrumentKey) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
-                    List<SubscriptionItem> subscriptionItemList = keyToSubscriptionItems.get(instrumentKey);
+                    List<SubscriptionItem2> subscriptionItemList = keyToSubscriptionItems.get(instrumentKey);
                     if (!CollectionUtils.isEmpty(subscriptionItemList)) {
                         List<SubscriptionItem> itemsNotYetProcessed = subscriptionItemList.stream().dropWhile(item -> currentResponseCache.containsKey(item.getKey())).collect(Collectors.toList());
 
@@ -151,10 +177,10 @@ public class RTFeedPublisher {
                     }
                 }
 
-                private void feedDexUpdatesForAllUpdatesSubscribers(InstrumentKey instrumentKey, List<SubscriptionItem> subscriptionItemList) {
+                private void feedDexUpdatesForAllUpdatesSubscribers(InstrumentKey instrumentKey, List<SubscriptionItem2> subscriptionItemList) {
                     Set<String> allUpdatesSessionIds = allUpdatesMapping.get(instrumentKey.getPair());
                     if (!CollectionUtils.isEmpty(allUpdatesSessionIds)) {
-                        for (SubscriptionItem subscriptionItem : subscriptionItemList) {
+                        for (SubscriptionItem2 subscriptionItem : subscriptionItemList) {
                             PriceResponse priceResponse = currentResponseCache.get(subscriptionItem.getKey());
                             if (priceResponse != null) {
                                 Set<WebSocketSession> allSubscriptionItemSessions = sessionsMap.get(subscriptionItem);
@@ -298,6 +324,17 @@ public class RTFeedPublisher {
         }
     }
 
+    private void onNewFeedUpdateSpecificSessions(SubscriptionItem2 subscriptionItem, DexOfferRT dexOfferRT) {
+        if (!CollectionUtils.isEmpty(sessionsToUpdate)) {
+            TextMessage message = getDexOfferRTAsTextMessage(subscriptionItem, priceResponse, databankQuote, isPrimary);
+            synchronized (sessionsToUpdate) { // yes. while iterating we must synchronize with list being modified in de() from another thread
+                for (WebSocketSession session : sessionsToUpdate) {
+                    respondToSession(session, message);
+                }
+            }
+        }
+    }
+
     private TextMessage getDexOfferRTAsTextMessage(SubscriptionItem subscriptionItem, PriceResponse priceResponse, DatabankQuote databankQuote, boolean isPrimary) {
         DexOfferRT dexOfferRT = DexOfferRT.builder()
                 .pair(subscriptionItem.getPair())
@@ -314,6 +351,11 @@ public class RTFeedPublisher {
                 .isPrimaryUpdate(isPrimary)
                 .build();
         return RTServerUtil.toTextMessage(dexOfferRT);
+    }
+
+    private void sendDexOffer(SubscriptionItem2 subscriptionItem, DexOfferRT dexOfferRT) {
+        TextMessage message = RTServerUtil.toTextMessage(dexOfferRT);
+        respondToSession(subscriptionItem.getSession(), message);
     }
 
     private void respondToSession(WebSocketSession session, TextMessage message) {
