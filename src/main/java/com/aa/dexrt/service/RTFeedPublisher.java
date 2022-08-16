@@ -3,7 +3,6 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -15,7 +14,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.api.OfferLevel;
+import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.domain.ClientSubscription;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
@@ -74,11 +73,11 @@ public class RTFeedPublisher {
 
                     for (ClientSubscription subItem : clientSubscriptionList) {
                         Set<Double> amounts = subItem.getAmounts().get(instrumentKey);
-                        Map<Double, OfferLevel> levels = new TreeMap<>();
+                        Map<Double, DexOfferLevel> levels = new TreeMap<>();
                         for (double amount : amounts) {
                             PriceResponse priceResponse = priceResponseMap.get(new LevelItemKey(instrumentKey, amount));
                             if (priceResponse != null) {
-                                levels.put(amount, new OfferLevel(amount, priceResponse.getBidPrice(), priceResponse.getAskPrice(), priceResponse.getAskPath(),
+                                levels.put(amount, new DexOfferLevel(amount, priceResponse.getBidPrice(), priceResponse.getAskPrice(), priceResponse.getAskPath(),
                                         priceResponse.getBidPath()));
                             }
                         }

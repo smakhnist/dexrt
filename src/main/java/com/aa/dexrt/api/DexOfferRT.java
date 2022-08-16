@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
-import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -27,7 +26,7 @@ public class DexOfferRT extends RTMessage {
     private long time;
 
     @JsonProperty(value = "offer_levels")
-    private Map<Double, OfferLevel> offerLevels;
+    private Map<Double, DexOfferLevel> offerLevels;
 
     @JsonProperty(value = "departure_time")
     @Setter
