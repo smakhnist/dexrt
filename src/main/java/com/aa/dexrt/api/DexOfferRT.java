@@ -1,6 +1,5 @@
 package com.aa.dexrt.api;
 
-import com.aa.dexrt.service.databank.dto.DatabankQuote;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
