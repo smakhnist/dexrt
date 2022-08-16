@@ -289,26 +289,54 @@ public class BlockchainPriceService {
                 instrumentsUpdated.clear();
             }
 
-            CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
-            StopWatch2 totalStopWatch = new StopWatch2();
+            priceUpdateListener.onInit();
 
-            for (List<InstrumentKey> chunk : chunks) {
-                executorService.submit(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            chunk.forEach(instrumentKey -> priceUpdateListener.onUpdate(instrumentKey, lastBlockNumber));
-                        } catch (Throwable e) {
-                            log.error("Error onProcessed():", e);
-                        } finally {
-                            countDownLatch.countDown();
-                            if (countDownLatch.getCount() == 0){
-                                healthMonitor.getDexQuotesCallTotalTime().add(totalStopWatch.stop());
-                            }
+            updatePrimaryAndSecondary(chunks);
+        }
+    }
+
+    private void updatePrimaryAndSecondary(List<List<InstrumentKey>> chunks) {
+        CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
+        StopWatch2 totalStopWatch = new StopWatch2();
+        for (List<InstrumentKey> chunk : chunks) {
+            executorService.submit(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdatePriority(instrumentKey, lastBlockNumber));
+                    } catch (Throwable e) {
+                        log.error("Error onProcessed():", e);
+                    } finally {
+                        countDownLatch.countDown();
+                        if (countDownLatch.getCount() == 0){
+                            healthMonitor.getDexQuotesPrimaryCallTotalTime().add(totalStopWatch.stop());
+                            updateSecondary(chunks);
                         }
                     }
-                });
-            }
+                }
+            });
+        }
+    }
+
+    private void updateSecondary(List<List<InstrumentKey>> chunks) {
+        CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
+        StopWatch2 cacheTimeStopWatch = new StopWatch2();
+        for (List<InstrumentKey> chunk : chunks) {
+            executorService.submit(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdateSecondary(instrumentKey, lastBlockNumber));
+                    } catch (Throwable e) {
+                        log.error("Error onProcessed():", e);
+                    } finally {
+                        countDownLatch.countDown();
+                        if (countDownLatch.getCount() == 0){
+                            healthMonitor.getDexQuotesSecondaryCallTotalTime().add(cacheTimeStopWatch.stop());
+                        }
+                    }
+                }
+            });
         }
     }
 

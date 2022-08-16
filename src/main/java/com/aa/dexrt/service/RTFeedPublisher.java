@@ -13,11 +13,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.api.DexOfferLevel;
+import com.aa.dexrt.api.DexOfferRT;
+import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.ClientSubscription;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
+import com.aa.dexrt.domain.InstrumentUtil;
 import com.aa.dexrt.domain.LevelItemKey;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
@@ -51,8 +53,31 @@ public class RTFeedPublisher {
 
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
 
+                private final Map<InstrumentKey, DexOfferRT> multidexCrossPairCache = new ConcurrentHashMap<>();
+
                 @Override
-                public void onUpdate(InstrumentKey instrumentKey, long blockNumber) {
+                public void onInit() {
+                    multidexCrossPairCache.clear();
+                }
+
+                public void onUpdatePriority(InstrumentKey instrumentKey, long blockNumber) {
+                    String quoteCurrency = InstrumentUtil.getQuoteCurrency(instrumentKey.getPair());
+                    String baseCurrency = InstrumentUtil.getBaseCurrency(instrumentKey.getPair(), quoteCurrency);
+
+                    if (ConfigurationConstants.QUOTE_CURRENCY_TOKENS.containsKey(quoteCurrency)
+                            && ConfigurationConstants.QUOTE_CURRENCY_TOKENS.containsKey(baseCurrency)) { // multidex pair
+                        processInstrument(instrumentKey, blockNumber, true);
+                    }
+                }
+
+                @Override
+                public void onUpdateSecondary(InstrumentKey instrumentKey, long blockNumber) {
+                    if (!multidexCrossPairCache.containsKey(instrumentKey)) {
+                        processInstrument(instrumentKey, blockNumber, false);
+                    }
+                }
+
+                private void processInstrument(InstrumentKey instrumentKey, long blockNumber, boolean storeInCache) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
                     List<ClientSubscription> clientSubscriptionList = keyToSubscriptions.getOrDefault(instrumentKey, Collections.emptyList());
@@ -88,6 +113,10 @@ public class RTFeedPublisher {
                                 .latestChangeBlockNumber(blockNumber)
                                 .offerLevels(levels)
                                 .build();
+
+                        if (storeInCache){
+                            multidexCrossPairCache.put(instrumentKey, dexOfferRT);
+                        }
                         sendDexOffer(subItem, dexOfferRT);
                     }
                 }
