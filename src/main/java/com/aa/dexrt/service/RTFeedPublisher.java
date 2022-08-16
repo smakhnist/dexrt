@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -73,16 +74,14 @@ public class RTFeedPublisher {
 
                     for (ClientSubscription subItem : clientSubscriptionList) {
                         Set<Double> amounts = subItem.getAmounts().get(instrumentKey);
-                        List<OfferLevel> levels = new ArrayList<>();
+                        Map<Double, OfferLevel> levels = new TreeMap<>();
                         for (double amount : amounts) {
                             PriceResponse priceResponse = priceResponseMap.get(new LevelItemKey(instrumentKey, amount));
                             if (priceResponse != null) {
-                                levels.add(new OfferLevel(amount, priceResponse.getBidPrice(), priceResponse.getAskPrice(), priceResponse.getAskPath(),
+                                levels.put(amount, new OfferLevel(amount, priceResponse.getBidPrice(), priceResponse.getAskPrice(), priceResponse.getAskPath(),
                                         priceResponse.getBidPath()));
                             }
                         }
-
-                        levels.sort(Comparator.comparingDouble(OfferLevel::getAmount));
 
                         DexOfferRT dexOfferRT = DexOfferRT.builder().dex(instrumentKey.getDex().toString())
                                 .time(NtpDateProvider.getAsLong())
