@@ -7,8 +7,7 @@ import lombok.Data;
 @Data
 @AllArgsConstructor
 @Builder
-public class SubscriptionItemKey {
-    private String pair;
-    private String dex;
+public class LevelItemKey {
+    private InstrumentKey instrumentKey;
     private double amount;
 }

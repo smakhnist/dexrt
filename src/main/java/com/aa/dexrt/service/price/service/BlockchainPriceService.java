@@ -49,6 +49,7 @@ import org.springframework.stereotype.Service;
 import org.web3j.abi.EventEncoder;
 import org.web3j.abi.EventValues;
 import org.web3j.crypto.Credentials;
+import org.web3j.crypto.Keys;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameter;
 import org.web3j.protocol.core.DefaultBlockParameterName;
@@ -118,6 +119,7 @@ public class BlockchainPriceService {
     private final Map<InstrumentKey, Set<Pair>> instrumentKeyToPairs = new HashMap<>();
     private final Set<InstrumentKey> notSupportedInstruments = new HashSet<>();
     private final Map<Long, DexCommissions> pairHashCodeToCommissions = new HashMap<>();
+    private final Map<String, DexCommissions> pairIdToCommissions = new HashMap<>();
 
     private final Set<InstrumentKey> instrumentsUpdated = new HashSet<>();
 
@@ -219,6 +221,7 @@ public class BlockchainPriceService {
 
                                 pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
                                 pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
+                                pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
 
                                 addresses.add(pairTokenId);
                             }
@@ -289,33 +292,36 @@ public class BlockchainPriceService {
                 instrumentsUpdated.clear();
             }
 
-            priceUpdateListener.onInit(lastBlockNumber);
+            priceUpdateListener.onInit();
 
-            CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
-            StopWatch2 totalStopWatch = new StopWatch2();
-
-            for (List<InstrumentKey> chunk : chunks) {
-                executorService.submit(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            chunk.forEach(instrumentKey -> priceUpdateListener.onPriceUpdateSupply(instrumentKey));
-                        } catch (Throwable e) {
-                            log.error("Error onProcessed():", e);
-                        } finally {
-                            countDownLatch.countDown();
-                            if (countDownLatch.getCount() == 0){
-                                healthMonitor.getDexQuotesCallTotalTime().add(totalStopWatch.stop());
-                                updateRemainPricesForCache(chunks);
-                            }
-                        }
-                    }
-                });
-            }
+            updatePrimaryAndSecondary(chunks);
         }
     }
 
-    private void updateRemainPricesForCache(List<List<InstrumentKey>> chunks) {
+    private void updatePrimaryAndSecondary(List<List<InstrumentKey>> chunks) {
+        CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
+        StopWatch2 totalStopWatch = new StopWatch2();
+        for (List<InstrumentKey> chunk : chunks) {
+            executorService.submit(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdatePriority(instrumentKey, lastBlockNumber));
+                    } catch (Throwable e) {
+                        log.error("Error onProcessed():", e);
+                    } finally {
+                        countDownLatch.countDown();
+                        if (countDownLatch.getCount() == 0){
+                            healthMonitor.getDexQuotesPrimaryCallTotalTime().add(totalStopWatch.stop());
+                            updateSecondary(chunks);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private void updateSecondary(List<List<InstrumentKey>> chunks) {
         CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
         StopWatch2 cacheTimeStopWatch = new StopWatch2();
         for (List<InstrumentKey> chunk : chunks) {
@@ -323,13 +329,13 @@ public class BlockchainPriceService {
                 @Override
                 public void run() {
                     try {
-                        chunk.forEach(instrumentKey -> priceUpdateListener.onPriceUpdatePersistCache(instrumentKey));
+                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdateSecondary(instrumentKey, lastBlockNumber));
                     } catch (Throwable e) {
                         log.error("Error onProcessed():", e);
                     } finally {
                         countDownLatch.countDown();
                         if (countDownLatch.getCount() == 0){
-                            healthMonitor.getDexCacheUpdateCallTotalTime().add(cacheTimeStopWatch.stop());
+                            healthMonitor.getDexQuotesSecondaryCallTotalTime().add(cacheTimeStopWatch.stop());
                         }
                     }
                 }
@@ -412,6 +418,10 @@ public class BlockchainPriceService {
 
     public void addPriceUpdateListener(IPriceUpdateListener priceUpdateListener) {
         this.priceUpdateListener = priceUpdateListener;
+    }
+
+    public Map<String, DexCommissions> getCommissionsMap() {
+        return pairIdToCommissions;
     }
 
     private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {

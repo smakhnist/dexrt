@@ -3,8 +3,10 @@ package com.aa.dexrt.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -17,8 +19,9 @@ import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
 import com.aa.dexrt.api.request.StrategyType;
-import com.aa.dexrt.domain.SubscriptionItem;
-import com.aa.dexrt.domain.SubscriptionItemKey;
+import com.aa.dexrt.domain.ClientSubscription;
+import com.aa.dexrt.domain.DexInfo;
+import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -60,8 +63,7 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
 
         try {
             if (!operationRequestType.isSystem()) {
-                StrategyType strategyType = StrategyType.valueOf(requestVO.getStrategyType().toUpperCase());
-                handleSubscribeOperation(session, requestVO, strategyType);
+                handleSubscribeOperation(session, requestVO);
             } else {
                 systemRequestsHandler.execute(new SystemTask(requestVO, operationRequestType, session));
             }
@@ -71,19 +73,19 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO, StrategyType strategyType) {
-        List<SubscriptionItem> subscriptionItems = new ArrayList<>();
-        for (InstrumentRequest instrumentRequest : requestVO.getInstruments()) {
-            SubscriptionItemKey subscriptionItemKey = SubscriptionItemKey.builder()
-                    .dex(instrumentRequest.getDex())
-                    .pair(instrumentRequest.getPair())
-                    .amount(instrumentRequest.getAmount())
-                    .build();
-
-            subscriptionItems.add(new SubscriptionItem(subscriptionItemKey, strategyType));
+    private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO) {
+        Map<InstrumentKey, Set<Double>> map = new HashMap<>();
+        for (InstrumentRequest instrumentRequest : requestVO.getInstruments()){
+            InstrumentKey instrumentKey = new InstrumentKey(instrumentRequest.getPair(), DexInfo.valueOf(instrumentRequest.getDex()));
+            map.put(instrumentKey, new HashSet<>(instrumentRequest.getAmounts()));
         }
 
-        publisher.addSession(subscriptionItems, session, requestVO.getClientId());
+        ClientSubscription clientSubscription = ClientSubscription.builder().clientRequestId(requestVO.getClientId())
+                .amounts(map)
+                .session(session)
+                .build();
+
+        publisher.addSession(clientSubscription);
     }
 
     @Override

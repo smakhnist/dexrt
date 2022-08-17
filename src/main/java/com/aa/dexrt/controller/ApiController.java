@@ -1,18 +1,18 @@
 package com.aa.dexrt.controller;
 
+import com.aa.dexrt.domain.DexCommissions;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.RTFeedPublisher;
+import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/dexrt/api")
@@ -21,6 +21,7 @@ import java.util.List;
 public class ApiController {
 
     private final InstrumentService instrumentService;
+    private final BlockchainPriceService blockchainPriceService;
     private final RTFeedPublisher rtFeedPublisher;
 
     @GetMapping("/instruments")
@@ -28,13 +29,8 @@ public class ApiController {
         return instrumentService.loadInstruments();
     }
 
-    @PostMapping("/activate-all-updates")
-    public List<String> activateAllUpdates(@RequestParam String clientId, @RequestParam String pair) {
-        return rtFeedPublisher.putAllUpdatesEntry(clientId, pair);
-    }
-
-    @PostMapping("/deactivate-all-updates")
-    public List<String> deactivateAllUpdates(@RequestParam String clientId, @RequestParam String pair) {
-        return rtFeedPublisher.removeAllUpdatesEntry(clientId, pair);
+    @GetMapping("/dex_commissions_map")
+    public Map<String, DexCommissions> getCommissionsMap() {
+        return blockchainPriceService.getCommissionsMap();
     }
 }
