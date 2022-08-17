@@ -53,7 +53,7 @@ public class RTFeedPublisher {
 
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
 
-                private final Map<InstrumentKey, DexOfferRT> multidexCrossPairCache = new ConcurrentHashMap<>();
+                private final Map<InstrumentKey, DexOfferRT> multidexCrossPairCache = new HashMap<>();
 
                 @Override
                 public void onInit() {
