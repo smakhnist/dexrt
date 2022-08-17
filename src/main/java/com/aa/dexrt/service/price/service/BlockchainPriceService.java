@@ -118,6 +118,7 @@ public class BlockchainPriceService {
     private final Map<InstrumentKey, Set<Pair>> instrumentKeyToPairs = new HashMap<>();
     private final Set<InstrumentKey> notSupportedInstruments = new HashSet<>();
     private final Map<Long, DexCommissions> pairHashCodeToCommissions = new HashMap<>();
+    private final Map<String, DexCommissions> pairIdToCommissions = new HashMap<>();
 
     private final Set<InstrumentKey> instrumentsUpdated = new HashSet<>();
 
@@ -219,6 +220,7 @@ public class BlockchainPriceService {
 
                                 pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
                                 pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
+                                pairIdToCommissions.put(pairTokenId, dexCommissions);
 
                                 addresses.add(pairTokenId);
                             }
@@ -415,6 +417,10 @@ public class BlockchainPriceService {
 
     public void addPriceUpdateListener(IPriceUpdateListener priceUpdateListener) {
         this.priceUpdateListener = priceUpdateListener;
+    }
+
+    public Map<String, DexCommissions> getCommissionsMap() {
+        return pairIdToCommissions;
     }
 
     private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
