@@ -49,6 +49,7 @@ import org.springframework.stereotype.Service;
 import org.web3j.abi.EventEncoder;
 import org.web3j.abi.EventValues;
 import org.web3j.crypto.Credentials;
+import org.web3j.crypto.Keys;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameter;
 import org.web3j.protocol.core.DefaultBlockParameterName;
@@ -220,7 +221,7 @@ public class BlockchainPriceService {
 
                                 pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
                                 pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
-                                pairIdToCommissions.put(pairTokenId, dexCommissions);
+                                pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
 
                                 addresses.add(pairTokenId);
                             }
