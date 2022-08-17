@@ -64,8 +64,8 @@ public class RTFeedPublisher {
                     String quoteCurrency = InstrumentUtil.getQuoteCurrency(instrumentKey.getPair());
                     String baseCurrency = InstrumentUtil.getBaseCurrency(instrumentKey.getPair(), quoteCurrency);
 
-                    if (ConfigurationConstants.QUOTE_CURRENCY_TOKENS.containsKey(quoteCurrency)
-                            && ConfigurationConstants.QUOTE_CURRENCY_TOKENS.containsKey(baseCurrency)) { // multidex pair
+                    if (ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES.contains(quoteCurrency)
+                            && ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES.contains(baseCurrency)) { // multidex pair
                         processInstrument(instrumentKey, blockNumber, true);
                     }
                 }
