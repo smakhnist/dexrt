@@ -30,6 +30,7 @@ import com.aa.ira.common.ntp.NtpDateProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -107,17 +108,19 @@ public class RTFeedPublisher {
                             }
                         }
 
-                        DexOfferRT dexOfferRT = DexOfferRT.builder().dex(instrumentKey.getDex().toString())
-                                .time(NtpDateProvider.getAsLong())
-                                .pair(instrumentKey.getPair())
-                                .latestChangeBlockNumber(blockNumber)
-                                .offerLevels(levels)
-                                .build();
+                        if (!CollectionUtils.isEmpty(levels)) {
+                            DexOfferRT dexOfferRT = DexOfferRT.builder().dex(instrumentKey.getDex().toString())
+                                    .time(NtpDateProvider.getAsLong())
+                                    .pair(instrumentKey.getPair())
+                                    .latestChangeBlockNumber(blockNumber)
+                                    .offerLevels(levels)
+                                    .build();
 
-                        if (storeInCache){
-                            multidexCrossPairCache.put(instrumentKey, dexOfferRT);
+                            if (storeInCache) {
+                                multidexCrossPairCache.put(instrumentKey, dexOfferRT);
+                            }
+                            sendDexOffer(subItem, dexOfferRT);
                         }
-                        sendDexOffer(subItem, dexOfferRT);
                     }
                 }
             });
@@ -143,8 +146,13 @@ public class RTFeedPublisher {
         WebSocketSession session = clientSubscription.getSession();
 
         if (isRunning.get()) { // do not accept new sessions if engine not running
-            clientSubscription.setExecutor(ThreadUtil.newSingleThreadExecutorExposed());
-            sessionIdToSubscription.put(session.getId(), clientSubscription);
+            if (sessionIdToSubscription.containsKey(session.getId())) {
+                clientSubscription.setExecutor(sessionIdToSubscription.get(session.getId()).getExecutor());
+                sessionIdToSubscription.get(session.getId()).getAmounts().putAll(clientSubscription.getAmounts());
+            } else {
+                clientSubscription.setExecutor(ThreadUtil.newSingleThreadExecutorExposed());
+                sessionIdToSubscription.put(session.getId(), clientSubscription);
+            }
             for (Map.Entry<InstrumentKey, Set<Double>> entry : clientSubscription.getAmounts().entrySet()) {
                 InstrumentKey iKey = entry.getKey();
                 keyToSubscriptions.putIfAbsent(iKey, new ArrayList<>());

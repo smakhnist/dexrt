@@ -83,7 +83,6 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
         ClientSubscription clientSubscription = ClientSubscription.builder().clientRequestId(requestVO.getClientId())
                 .amounts(map)
                 .session(session)
-                .strategyType(StrategyType.valueOf(requestVO.getStrategyType().toUpperCase()))
                 .build();
 
         publisher.addSession(clientSubscription);
