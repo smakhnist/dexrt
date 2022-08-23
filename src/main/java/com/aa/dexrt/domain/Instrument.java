@@ -23,6 +23,8 @@ public class Instrument {
 
     private DexInfo primaryDexInfo;
 
+    private boolean corePair;
+
     @JsonIgnore
     @Transient
     private String quoteCurrency;

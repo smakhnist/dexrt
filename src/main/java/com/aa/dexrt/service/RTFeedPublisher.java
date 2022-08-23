@@ -62,11 +62,7 @@ public class RTFeedPublisher {
                 }
 
                 public void onUpdatePriority(InstrumentKey instrumentKey, long blockNumber) {
-                    String quoteCurrency = InstrumentUtil.getQuoteCurrency(instrumentKey.getPair());
-                    String baseCurrency = InstrumentUtil.getBaseCurrency(instrumentKey.getPair(), quoteCurrency);
-
-                    if (ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES.contains(quoteCurrency)
-                            && ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES.contains(baseCurrency)) { // multidex pair
+                    if (instrumentService.getInstrumentByKey(instrumentKey).isCorePair()) {
                         processInstrument(instrumentKey, blockNumber, true);
                     }
                 }
