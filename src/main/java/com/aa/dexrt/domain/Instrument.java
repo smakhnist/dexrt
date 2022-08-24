@@ -40,4 +40,9 @@ public class Instrument {
     public static String getQuoteCurrency(String pair){
         return InstrumentUtil.getQuoteCurrency(pair);
     }
+
+    @JsonIgnore
+    public String getBaseCurrency() {
+        return InstrumentUtil.getBaseCurrency(pair, getQuoteCurrency());
+    }
 }

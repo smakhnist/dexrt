@@ -292,36 +292,11 @@ public class BlockchainPriceService {
                 instrumentsUpdated.clear();
             }
 
-            priceUpdateListener.onInit();
-
-            updatePrimaryAndSecondary(chunks);
+            updatePrices(chunks);
         }
     }
 
-    private void updatePrimaryAndSecondary(List<List<InstrumentKey>> chunks) {
-        CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
-        StopWatch2 totalStopWatch = new StopWatch2();
-        for (List<InstrumentKey> chunk : chunks) {
-            executorService.submit(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdatePriority(instrumentKey, lastBlockNumber));
-                    } catch (Throwable e) {
-                        log.error("Error onProcessed():", e);
-                    } finally {
-                        countDownLatch.countDown();
-                        if (countDownLatch.getCount() == 0){
-                            healthMonitor.getDexQuotesPrimaryCallTotalTime().add(totalStopWatch.stop());
-                            updateSecondary(chunks);
-                        }
-                    }
-                }
-            });
-        }
-    }
-
-    private void updateSecondary(List<List<InstrumentKey>> chunks) {
+    private void updatePrices(List<List<InstrumentKey>> chunks) {
         CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
         StopWatch2 cacheTimeStopWatch = new StopWatch2();
         for (List<InstrumentKey> chunk : chunks) {
@@ -329,7 +304,7 @@ public class BlockchainPriceService {
                 @Override
                 public void run() {
                     try {
-                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdateSecondary(instrumentKey, lastBlockNumber));
+                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdate(instrumentKey, lastBlockNumber));
                     } catch (Throwable e) {
                         log.error("Error onProcessed():", e);
                     } finally {
@@ -424,7 +399,7 @@ public class BlockchainPriceService {
         return pairIdToCommissions;
     }
 
-    private BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
+    public BestPriceResponse bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
 
         List<List<StringWHV>> bidPaths = buildPaths(tokenId, currencyTokenId);
@@ -460,7 +435,7 @@ public class BlockchainPriceService {
         return new BestPriceResponse(bestPathAsStr, price, getPairsForPath(bestPath, dexInfo));
     }
 
-    private BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
+    public BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
 
         List<List<StringWHV>> askPaths = buildPaths(currencyTokenId, tokenId);

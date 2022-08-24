@@ -54,27 +54,12 @@ public class RTFeedPublisher {
 
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
 
-                private final Map<InstrumentKey, DexOfferRT> multidexCrossPairCache = new HashMap<>();
-
                 @Override
-                public void onInit() {
-                    multidexCrossPairCache.clear();
+                public void onUpdate(InstrumentKey instrumentKey, long blockNumber) {
+                    processInstrument(instrumentKey, blockNumber);
                 }
 
-                public void onUpdatePriority(InstrumentKey instrumentKey, long blockNumber) {
-                    if (instrumentService.getInstrumentByKey(instrumentKey).isCorePair()) {
-                        processInstrument(instrumentKey, blockNumber, true);
-                    }
-                }
-
-                @Override
-                public void onUpdateSecondary(InstrumentKey instrumentKey, long blockNumber) {
-                    if (!multidexCrossPairCache.containsKey(instrumentKey)) {
-                        processInstrument(instrumentKey, blockNumber, false);
-                    }
-                }
-
-                private void processInstrument(InstrumentKey instrumentKey, long blockNumber, boolean storeInCache) {
+                private void processInstrument(InstrumentKey instrumentKey, long blockNumber) {
                     Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
 
                     List<ClientSubscription> clientSubscriptionList = keyToSubscriptions.getOrDefault(instrumentKey, Collections.emptyList());
@@ -112,9 +97,6 @@ public class RTFeedPublisher {
                                     .offerLevels(levels)
                                     .build();
 
-                            if (storeInCache) {
-                                multidexCrossPairCache.put(instrumentKey, dexOfferRT);
-                            }
                             sendDexOffer(subItem, dexOfferRT);
                         }
                     }
