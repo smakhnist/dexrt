@@ -9,6 +9,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -18,10 +20,11 @@ public class DexPathItem {
     InstrumentKey instrumentKey;
     String tokenFrom;
     String tokenTo;
+    List<String> tokensPath;
     DexInfo dex;
 
     @JsonIgnore
-    public DexPathItem reverseFromTo() {
-        return new DexPathItem(instrumentKey, tokenTo, tokenFrom, dex);
+    public DexPathItem cloneWithTokensPath(List<String> tokensPath) {
+        return new DexPathItem(instrumentKey, tokenFrom, tokenTo, tokensPath, dex);
     }
 }

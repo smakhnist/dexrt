@@ -11,14 +11,12 @@ import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import com.aa.dexrt.service.price.service.entities.MultiDexBestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.MultiDexOfferLevel;
-import com.aa.dexrt.util.CollectionUtils;
 import com.aa.dexrt.util.Tuple;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -63,6 +61,7 @@ public class MultiDexPriceService {
         for (List<DexPathItem> dexPathItems : paths) {
             double currentAmount = amount;
             int i = 0;
+            List<DexPathItem> bidPath = new ArrayList<>();
             for (; i < dexPathItems.size(); i++) {
                 DexPathItem dexPathItem = dexPathItems.get(i);
                 BestPriceResponse bestPriceResponse = blockchainPriceService.bestBidPrice(dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount, getAmountWei(currentAmount, dexPathItem.getTokenFrom()), dexPathItem.getDex());
@@ -70,13 +69,14 @@ public class MultiDexPriceService {
                     break;
                 }
                 currentAmount = currentAmount / bestPriceResponse.getBestPrice();
+                bidPath.add(dexPathItem.cloneWithTokensPath(bestPriceResponse.getBestPath()));
             }
 
             if (i >= dexPathItems.size()) { // if all path completed
                 double price = amount / currentAmount;
                 if (price > bestBidPrice) {
                     bestBidPrice = price;
-                    bestPath = dexPathItems;
+                    bestPath = bidPath;
                 }
             }
         }
@@ -84,11 +84,9 @@ public class MultiDexPriceService {
         if (bestPath == null) {
             return null;
         }
-        List<DexPathItem> bidPath = new ArrayList<>();
-        for (int i = bestPath.size() - 1; i >= 0; i--) {
-            bidPath.add(bestPath.get(i).reverseFromTo());
-        }
-        return new MultiDexBestPriceResponse(bidPath, bestBidPrice);
+        Collections.reverse(bestPath);
+
+        return new MultiDexBestPriceResponse(bestPath, bestBidPrice);
     }
 
 
@@ -98,6 +96,7 @@ public class MultiDexPriceService {
 
         for (List<DexPathItem> dexPathItems : paths) {
             double currentAmount = amount;
+            List<DexPathItem> askPath = new ArrayList<>();
             int i = 0;
             for (; i < dexPathItems.size(); i++) {
                 DexPathItem dexPathItem = dexPathItems.get(i);
@@ -107,13 +106,14 @@ public class MultiDexPriceService {
                     break;
                 };
                 currentAmount = currentAmount / bestPriceResponse.getBestPrice();
+                askPath.add(dexPathItem.cloneWithTokensPath(bestPriceResponse.getBestPath()));
             }
 
             if (i >= dexPathItems.size()) { // if all path completed
                 double price = amount / currentAmount;
                 if (price < bestAskPrice) {
                     bestAskPrice = price;
-                    bestPath = dexPathItems;
+                    bestPath = askPath;
                 }
             }
         }
