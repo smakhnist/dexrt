@@ -380,8 +380,6 @@ public class BlockchainPriceService {
                     .amount(amount)
                     .bidPath(bestBidPriceResponse.getBestPath())
                     .askPath(bestAskPriceResponse.getBestPath())
-                    .bidPairs(bestBidPriceResponse.getPairs())
-                    .askPairs(bestAskPriceResponse.getPairs())
                     .dex(instrument.getPrimaryDexInfo().name())
                     .pair(instrument.getPair())
                     .time(lastUpdateTime)
@@ -432,7 +430,7 @@ public class BlockchainPriceService {
         double price = 1.0 / resultDouble * amount;
 
         List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
-        return new BestPriceResponse(bestPathAsStr, price, getPairsForPath(bestPath, dexInfo));
+        return new BestPriceResponse(bestPathAsStr, price);
     }
 
     public BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
@@ -467,7 +465,7 @@ public class BlockchainPriceService {
         double price = 1.0 / amountOut * amount;
 
         List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
-        return new BestPriceResponse(bestPathAsStr, price, getPairsForPath(bestPath, dexInfo));
+        return new BestPriceResponse(bestPathAsStr, price);
     }
 
     private List<Pair> getPairsForPath(List<StringWHV> path, DexInfo dexInfo) {

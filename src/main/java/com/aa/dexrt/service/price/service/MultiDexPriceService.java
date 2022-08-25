@@ -4,6 +4,7 @@ import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
+import com.aa.dexrt.domain.InstrumentUtil;
 import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
@@ -11,6 +12,7 @@ import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import com.aa.dexrt.service.price.service.entities.MultiDexBestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.MultiDexOfferLevel;
+import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.Tuple;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,29 +29,27 @@ import java.util.concurrent.ConcurrentHashMap;
 @AllArgsConstructor
 public class MultiDexPriceService {
 
-    private final BlockchainPriceService blockchainPriceService;
-    private final TokenInfoService tokenInfoService;
-    private final InstrumentService instrumentService;
+    private final CachedPriceService cachedPriceService;
     private final Map<Tuple<String, String>, List<List<DexPathItem>>> pathCache = new ConcurrentHashMap<>();
 
-    public Map<Double, MultiDexOfferLevel> getOffers(InstrumentKey instrumentKey, List<Double> amounts) {
+    public Map<Double, MultiDexOfferLevel> getOffers(String pair, String tokenId, double amount) {
         Map<Double, MultiDexOfferLevel> offers = new HashMap<>();
-        Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
-        String currencyTokenId = ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(instrument.getQuoteCurrency());
+        String quote = InstrumentUtil.getQuoteCurrency(pair);
+        String base = InstrumentUtil.getBaseCurrency(pair, quote);
+        String quoteTokenId = ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(quote);
 
-        List<List<DexPathItem>> paths = buildMultiDexPaths(instrument.getQuoteCurrency(), currencyTokenId, instrument.getBaseCurrency(), instrument.getPrimaryDexTokenId());
 
-        for (Double amount : amounts) {
-            MultiDexBestPriceResponse bestAskPrice = getBestAsk(paths, amount);
-            MultiDexBestPriceResponse bestBidPrice = getBestBid(paths, amount);
-            if (bestAskPrice != null && bestBidPrice != null) {
-                MultiDexOfferLevel multiDexOfferLevel = new MultiDexOfferLevel(amount,
-                        bestBidPrice.getBestPrice(),
-                        bestAskPrice.getBestPrice(),
-                        bestBidPrice.getBestPath(),
-                        bestAskPrice.getBestPath());
-                offers.put(amount, multiDexOfferLevel);
-            }
+        List<List<DexPathItem>> paths = buildMultiDexPaths(quote, quoteTokenId, base, tokenId);
+
+        MultiDexBestPriceResponse bestAskPrice = getBestAsk(paths, amount);
+        MultiDexBestPriceResponse bestBidPrice = getBestBid(paths, amount);
+        if (bestAskPrice != null && bestBidPrice != null) {
+            MultiDexOfferLevel multiDexOfferLevel = new MultiDexOfferLevel(amount,
+                    bestBidPrice.getBestPrice(),
+                    bestAskPrice.getBestPrice(),
+                    bestBidPrice.getBestPath(),
+                    bestAskPrice.getBestPath());
+            offers.put(amount, multiDexOfferLevel);
         }
         return offers;
     }
@@ -64,7 +64,8 @@ public class MultiDexPriceService {
             List<DexPathItem> bidPath = new ArrayList<>();
             for (; i < dexPathItems.size(); i++) {
                 DexPathItem dexPathItem = dexPathItems.get(i);
-                BestPriceResponse bestPriceResponse = blockchainPriceService.bestBidPrice(dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount, getAmountWei(currentAmount, dexPathItem.getTokenFrom()), dexPathItem.getDex());
+                BestPriceResponse bestPriceResponse = cachedPriceService.getBidPrice(dexPathItem.getInstrumentKey(), dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount);
+
                 if (bestPriceResponse == null) {
                     break;
                 }
@@ -100,7 +101,7 @@ public class MultiDexPriceService {
             int i = 0;
             for (; i < dexPathItems.size(); i++) {
                 DexPathItem dexPathItem = dexPathItems.get(i);
-                BestPriceResponse bestPriceResponse = blockchainPriceService.bestAskPrice(dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount, getAmountWei(currentAmount, dexPathItem.getTokenFrom()), dexPathItem.getDex());
+                BestPriceResponse bestPriceResponse = cachedPriceService.getAskPrice(dexPathItem.getInstrumentKey(), dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount);
 
                 if (bestPriceResponse == null) {
                     break;
@@ -122,11 +123,6 @@ public class MultiDexPriceService {
         }
 
         return new MultiDexBestPriceResponse(bestPath, bestAskPrice);
-    }
-
-    private BigInteger getAmountWei(double amount, String tokenId) {
-        int decimalsFrom = tokenInfoService.getTokenInfo(tokenId).getDecimals();
-        return BlockchainUtils.toWei(amount, decimalsFrom);
     }
 
     private List<List<DexPathItem>> buildMultiDexPaths(String coinFrom, String tokenFrom, String coinTo, String tokenTo) {

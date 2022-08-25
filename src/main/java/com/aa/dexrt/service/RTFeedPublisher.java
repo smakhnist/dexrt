@@ -15,13 +15,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.ClientSubscription;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.domain.InstrumentKey;
-import com.aa.dexrt.domain.InstrumentUtil;
 import com.aa.dexrt.domain.LevelItemKey;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
+import com.aa.dexrt.service.price.service.CachedPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
@@ -42,6 +41,7 @@ public class RTFeedPublisher {
     private final BlockchainPriceService blockchainPriceService;
     private final InstrumentService instrumentService;
     private final HealthMonitor healthMonitor;
+    private final CachedPriceService cachedPriceService;
 
     private final Map<InstrumentKey, List<ClientSubscription>> keyToSubscriptions = new ConcurrentHashMap<>();
     private final Map<String, ClientSubscription> sessionIdToSubscription = new ConcurrentHashMap<>();
@@ -72,6 +72,8 @@ public class RTFeedPublisher {
                     Map<LevelItemKey, PriceResponse> priceResponseMap = new HashMap<>();
                     for (Double levelSize : levelsToObtainForKey) {
                         PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, levelSize);
+                        cachedPriceService.addPriceToCache(instrumentKey, priceResponse);
+
                         LevelItemKey levelItemKey = new LevelItemKey(instrumentKey, levelSize);
                         if (priceResponse != null) {
                             priceResponseMap.putIfAbsent(levelItemKey, priceResponse);

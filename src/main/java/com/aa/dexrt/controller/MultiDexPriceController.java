@@ -1,7 +1,5 @@
 package com.aa.dexrt.controller;
 
-import com.aa.dexrt.domain.DexInfo;
-import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.domain.MultiDexRequestOffers;
 import com.aa.dexrt.domain.MultiDexResponseOffers;
 import com.aa.dexrt.service.price.service.MultiDexPriceService;
@@ -22,8 +20,7 @@ public class MultiDexPriceController {
 
     @PostMapping(value = "/get_offers")
     public MultiDexResponseOffers getOffers(@RequestBody MultiDexRequestOffers multiDexRequestOffers) {
-        InstrumentKey instrumentKey = new InstrumentKey(multiDexRequestOffers.getPair(), DexInfo.valueOf(multiDexRequestOffers.getDex()));
-        return new MultiDexResponseOffers(multiDexPriceService.getOffers(instrumentKey, multiDexRequestOffers.getAmounts()));
+        return new MultiDexResponseOffers(multiDexPriceService.getOffers(multiDexRequestOffers.getPair(), multiDexRequestOffers.getTokenId(),multiDexRequestOffers.getAmount()));
     }
 }
 
