@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.api.DexOfferLevels;
@@ -74,42 +75,45 @@ public class RTFeedPublisher {
                 }
 
                 @Override
-                public void onUpdateCompleted(long blockNumber) {
-                    for (Map.Entry<String, List<ClientSubscription>> entry : pairToSubscriptions.entrySet()) {
-                        String pair = entry.getKey();
-                        List<ClientSubscription> clientSubscriptionList = entry.getValue();
-                        Set<Double> levelsToObtainForKey = new HashSet<>();
-                        for (ClientSubscription clientSubscription : clientSubscriptionList){
-                            levelsToObtainForKey.addAll(clientSubscription.getAmounts().get(pair));
-                        }
-
-                        Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
-                        Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestAsksForPair(pair);
-
-                        for (ClientSubscription subItem : clientSubscriptionList) {
-                            Map<Double, IDexOfferLevel> bidDexOfferLevelList = new HashMap<>();
-                            Map<Double, IDexOfferLevel> askDexOfferLevelList = new HashMap<>();
-
-                            for (Double levelSize : levelsToObtainForKey) {
-                                if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
-                                    BestPriceResponse bestPriceResponse = bestBids.get(levelSize);
-                                    bidDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
-                                }
-
-                                if (!CollectionUtils.isEmpty(bestAsks) && bestAsks.get(levelSize) != null) {
-                                    BestPriceResponse bestPriceResponse = bestAsks.get(levelSize);
-                                    askDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
-                                }
+                public void onUpdateCompleted(List<DexPair> updated, long blockNumber) {
+                    Set<String> updatedPairs = updated.stream().map(DexPair::getPair).collect(Collectors.toSet());
+                    for (String pair : updatedPairs) {
+                        List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);
+                        if (!CollectionUtils.isEmpty(clientSubscriptionList)) {
+                            Set<Double> levelsToObtainForKey = new HashSet<>();
+                            for (ClientSubscription clientSubscription : clientSubscriptionList) {
+                                levelsToObtainForKey.addAll(clientSubscription.getAmounts().get(pair));
                             }
 
-                            DexOfferLevels dexOfferLevels = new DexOfferLevels(bidDexOfferLevelList, askDexOfferLevelList);
-                            DexOfferRT dexOfferRT = DexOfferRT.builder()
-                                    .dexOfferLevels(dexOfferLevels)
-                                    .time(NtpDateProvider.getAsLong())
-                                    .latestChangeBlockNumber(blockNumber)
-                                    .pair(entry.getKey()).build();
+                            Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
+                            Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestAsksForPair(pair);
 
-                            sendDexOffer(subItem, dexOfferRT);
+                            for (ClientSubscription subItem : clientSubscriptionList) {
+                                Map<Double, IDexOfferLevel> bidDexOfferLevelList = new HashMap<>();
+                                Map<Double, IDexOfferLevel> askDexOfferLevelList = new HashMap<>();
+
+                                for (Double levelSize : levelsToObtainForKey) {
+                                    if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
+                                        BestPriceResponse bestPriceResponse = bestBids.get(levelSize);
+                                        bidDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                    }
+
+                                    if (!CollectionUtils.isEmpty(bestAsks) && bestAsks.get(levelSize) != null) {
+                                        BestPriceResponse bestPriceResponse = bestAsks.get(levelSize);
+                                        askDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                    }
+                                }
+
+                                DexOfferLevels dexOfferLevels = new DexOfferLevels(bidDexOfferLevelList, askDexOfferLevelList);
+                                DexOfferRT dexOfferRT = DexOfferRT.builder()
+                                        .dexOfferLevels(dexOfferLevels)
+                                        .time(NtpDateProvider.getAsLong())
+                                        .latestChangeBlockNumber(blockNumber)
+                                        .pair(pair).build();
+
+                                sendDexOffer(subItem, dexOfferRT);
+                            }
+
                         }
                     }
                 }

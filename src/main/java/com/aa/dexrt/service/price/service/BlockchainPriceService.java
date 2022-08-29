@@ -179,7 +179,7 @@ public class BlockchainPriceService {
         }
 
         List<String> addresses = new ArrayList<>();
-
+        int totalSize = instrumentsList.size() * DexInfo.values().length;
         for (Instrument instrument : instrumentsList) {
             for (DexInfo dexInfo : DexInfo.values()) {
                 String factoryId = dexInfo.getFactoryContractTokenId();
@@ -238,7 +238,7 @@ public class BlockchainPriceService {
                 }
 
                 count++;
-                log.info("Got addresses for {} of {} instruments", count, instrumentsList.size());
+                log.info("Got addresses for {} of {} instruments", count, totalSize);
             }
         }
 
@@ -285,6 +285,7 @@ public class BlockchainPriceService {
     private void onProcessed() {
         if (priceUpdateListener != null && (!CHECK_IS_ALIVE || isAlive())) {
             List<List<DexPair>> chunks;
+            List<DexPair> allUpdated = new ArrayList<>(instrumentsUpdated);
             synchronized (instrumentsUpdated) {
                 List<DexPair> listCopy = new ArrayList<>(instrumentsUpdated); // yes it's important to make copy
                 int partitionSize = Math.max(listCopy.size() / (DEX_PRICE_EXECUTOR_POOL_SIZE - 1), 1);
@@ -292,11 +293,11 @@ public class BlockchainPriceService {
                 instrumentsUpdated.clear();
             }
 
-            updatePrices(chunks);
+            updatePrices(chunks, allUpdated);
         }
     }
 
-    private void updatePrices(List<List<DexPair>> chunks) {
+    private void updatePrices(List<List<DexPair>> chunks, List<DexPair> allUpdated) {
         CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
         StopWatch2 cacheTimeStopWatch = new StopWatch2();
         for (List<DexPair> chunk : chunks) {
@@ -318,7 +319,7 @@ public class BlockchainPriceService {
         }
         try {
             countDownLatch.await();
-            priceUpdateListener.onUpdateCompleted(lastBlockNumber);
+            priceUpdateListener.onUpdateCompleted(allUpdated, lastBlockNumber);
         } catch (InterruptedException e) {
             log.error("Interrupted exception: ", e);
         }

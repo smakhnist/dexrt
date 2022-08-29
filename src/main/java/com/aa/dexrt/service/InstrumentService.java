@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -32,5 +33,9 @@ public class InstrumentService {
             instrumentsCache.put(instrument.getPair(), instrument);
         }
         return instruments;
+    }
+
+    public List<Instrument> getInstrumentsExcludeCore() {
+        return instrumentsCache.values().stream().filter(instrument -> !instrument.isCorePair()).collect(Collectors.toList());
     }
 }

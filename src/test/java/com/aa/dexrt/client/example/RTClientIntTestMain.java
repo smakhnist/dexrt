@@ -54,25 +54,21 @@ public class RTClientIntTestMain {
                 InstrumentRequest.builder()
                         .pair("SOLBNB")
                         .amounts(List.of(0.2, 0.3))
-                        .dex("PANCAKE")
                         .build(),
 
                 InstrumentRequest.builder()
                         .pair("SOLBUSD")
                         .amounts(List.of(100.0, 200.0))
-                        .dex("PANCAKE")
                         .build(),
 
                 InstrumentRequest.builder()
                         .pair("ADABNB")
                         .amounts(List.of(0.2, 0.3))
-                        .dex("BISWAP")
                         .build(),
 
                 InstrumentRequest.builder()
                         .pair("ADABUSD")
                         .amounts(List.of(100.0, 100.0))
-                        .dex("BISWAP")
                         .build()
         );
     }
