@@ -3,7 +3,7 @@ package com.aa.dexrt.domain;
 import lombok.Data;
 
 @Data
-public class InstrumentKey {
+public class DexPair {
     private final String pair;
     private final DexInfo dex;
 

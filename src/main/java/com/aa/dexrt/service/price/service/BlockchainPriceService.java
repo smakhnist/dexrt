@@ -18,8 +18,8 @@ import javax.annotation.PostConstruct;
 import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexCommissions;
 import com.aa.dexrt.domain.DexInfo;
+import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.domain.Instrument;
-import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.exception.BlockchainPriceServiceException;
 import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.TokenInfoService;
@@ -116,12 +116,12 @@ public class BlockchainPriceService {
 
     private final Map<Long, Pair> pairHashCodeToPair = new HashMap<>();
     private final Map<String, Pair> pairTokenIdToPair = new HashMap<>();
-    private final Map<InstrumentKey, Set<Pair>> instrumentKeyToPairs = new HashMap<>();
-    private final Set<InstrumentKey> notSupportedInstruments = new HashSet<>();
+    private final Map<DexPair, Set<Pair>> dexPairToPairs = new HashMap<>();
+    private final Set<DexPair> notSupportedInstruments = new HashSet<>();
     private final Map<Long, DexCommissions> pairHashCodeToCommissions = new HashMap<>();
     private final Map<String, DexCommissions> pairIdToCommissions = new HashMap<>();
 
-    private final Set<InstrumentKey> instrumentsUpdated = new HashSet<>();
+    private final Set<DexPair> instrumentsUpdated = new HashSet<>();
 
     private ThreadPoolExecutor executorService;
 
@@ -156,7 +156,7 @@ public class BlockchainPriceService {
         filter.cancel();
         pairHashCodeToPair.clear();
         pairTokenIdToPair.clear();
-        instrumentKeyToPairs.clear();
+        dexPairToPairs.clear();
         notSupportedInstruments.clear();
         pathCache.clear();
     }
@@ -181,65 +181,65 @@ public class BlockchainPriceService {
         List<String> addresses = new ArrayList<>();
 
         for (Instrument instrument : instrumentsList) {
-            String factoryId = instrument.getPrimaryDexInfo().getFactoryContractTokenId();
+            for (DexInfo dexInfo : DexInfo.values()) {
+                String factoryId = dexInfo.getFactoryContractTokenId();
 
-            DexInfo dexInfo = instrument.getPrimaryDexInfo();
+                List<List<StringWHV>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
+                DexPair dexPair = new DexPair(instrument.getPair(), dexInfo);
+                dexPairToPairs.put(dexPair, new HashSet<>());
 
-            List<List<StringWHV>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
+                for (List<StringWHV> path : paths) {
+                    for (int i = 0; i < path.size() - 1; i++) {
 
-            instrumentKeyToPairs.put(instrument.getKey(), new HashSet<>());
+                        StringWHV tokenFrom = path.get(i);
+                        StringWHV tokenTo = path.get(i + 1);
 
-            for (List<StringWHV> path : paths) {
-                for (int i = 0; i < path.size() - 1; i++) {
+                        long pairHashCode1 = Pair.buildPairHashCode(dexInfo.name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
+                        long pairHashCode2 = Pair.buildPairHashCode(dexInfo.name(), tokenTo.getLowerHash(), tokenFrom.getLowerHash());
 
-                    StringWHV tokenFrom = path.get(i);
-                    StringWHV tokenTo = path.get(i + 1);
+                        if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
+                            try {
+                                String pairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom.getS(), tokenTo.getS()).send();
+                                // if pair exists
+                                if (!pairTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
+                                    PairAbi pairAbi = pairAbiProvider.get(pairTokenId);
+                                    // Need to know the order of coins in this pair
+                                    String token0 = pairAbi.token0().send();
+                                    String token1 = pairAbi.token1().send();
 
-                    long pairHashCode1 = Pair.buildPairHashCode(dexInfo.name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
-                    long pairHashCode2 = Pair.buildPairHashCode(dexInfo.name(), tokenTo.getLowerHash(), tokenFrom.getLowerHash());
+                                    Pair pair = new Pair(dexInfo.name(), token0, token1);
 
-                    if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
-                        try {
-                            String pairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom.getS(), tokenTo.getS()).send();
-                            // if pair exists
-                            if (!pairTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
-                                PairAbi pairAbi = pairAbiProvider.get(pairTokenId);
-                                // Need to know the order of coins in this pair
-                                String token0 = pairAbi.token0().send();
-                                String token1 = pairAbi.token1().send();
+                                    pairHashCodeToPair.put(pairHashCode1, pair);
+                                    pairHashCodeToPair.put(pairHashCode2, pair);
 
-                                Pair pair = new Pair(dexInfo.name(), token0, token1);
+                                    pairTokenIdToPair.put(pairTokenId, pair);
 
-                                pairHashCodeToPair.put(pairHashCode1, pair);
-                                pairHashCodeToPair.put(pairHashCode2, pair);
+                                    dexPairToPairs.get(dexPair).add(pair);
 
-                                pairTokenIdToPair.put(pairTokenId, pair);
+                                    DexCommissions dexCommissions = dexCommissionsAdjusterProvider.getCommissionsCalculator(dexInfo).adjustDexCommissions(dexInfo.getDexInfoDefaultCommissions(), pairTokenId);
 
-                                instrumentKeyToPairs.get(instrument.getKey()).add(pair);
+                                    pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
+                                    pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
+                                    pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
 
-                                DexCommissions dexCommissions = dexCommissionsAdjusterProvider.getCommissionsCalculator(instrument.getPrimaryDexInfo()).adjustDexCommissions(dexInfo.getDexInfoDefaultCommissions(), pairTokenId);
-
-                                pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
-                                pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
-                                pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
-
-                                addresses.add(pairTokenId);
+                                    addresses.add(pairTokenId);
+                                }
+                            } catch (Exception e) {
+                                throw new BlockchainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
                             }
-                        } catch (Exception e) {
-                            throw new BlockchainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
+                        } else {
+                            dexPairToPairs.get(dexPair).add(pairHashCodeToPair.get(pairHashCode1));
                         }
-                    } else {
-                        instrumentKeyToPairs.get(instrument.getKey()).add(pairHashCodeToPair.get(pairHashCode1));
                     }
                 }
-            }
 
-            if (!isHavePairsForInstrument(instrument, dexInfo.name(), paths)) {
-                notSupportedInstruments.add(instrument.getKey());
-            }
+                if (!isHavePairsForInstrument(dexPair, paths)) {
+                    notSupportedInstruments.add(dexPair);
+                }
 
-            count++;
-            log.info("Got addresses for {} of {} instruments", count, instrumentsList.size());
+                count++;
+                log.info("Got addresses for {} of {} instruments", count, instrumentsList.size());
+            }
         }
 
         if (!addresses.isEmpty()) {
@@ -258,16 +258,16 @@ public class BlockchainPriceService {
         }
     }
 
-    private boolean isHavePairsForInstrument(Instrument instrument, String dexName, List<List<StringWHV>> paths) {
+    private boolean isHavePairsForInstrument(DexPair dexPair, List<List<StringWHV>> paths) {
         // Checking that at least one path is available for instrument
         for (List<StringWHV> path : paths) {
             boolean pathExists = false;
             for (int i = 0; i < path.size() - 1; i++) {
                 StringWHV tokenFrom = path.get(i);
                 StringWHV tokenTo = path.get(i + 1);
-                long pairIdHashCode = Pair.buildPairHashCode(dexName, tokenFrom.getLowerHash(), tokenTo.getLowerHash());
+                long pairIdHashCode = Pair.buildPairHashCode(dexPair.getDex().name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
                 Pair pair = pairHashCodeToPair.get(pairIdHashCode);
-                if (!instrumentKeyToPairs.get(instrument.getKey()).contains(pair)) {
+                if (!dexPairToPairs.get(dexPair).contains(pair)) {
                     pathExists = false;
                     break;
                 } else {
@@ -284,9 +284,9 @@ public class BlockchainPriceService {
 
     private void onProcessed() {
         if (priceUpdateListener != null && (!CHECK_IS_ALIVE || isAlive())) {
-            List<List<InstrumentKey>> chunks;
+            List<List<DexPair>> chunks;
             synchronized (instrumentsUpdated) {
-                List<InstrumentKey> listCopy = new ArrayList<>(instrumentsUpdated); // yes it's important to make copy
+                List<DexPair> listCopy = new ArrayList<>(instrumentsUpdated); // yes it's important to make copy
                 int partitionSize = Math.max(listCopy.size() / (DEX_PRICE_EXECUTOR_POOL_SIZE - 1), 1);
                 chunks = Lists.partition(listCopy, partitionSize);
                 instrumentsUpdated.clear();
@@ -296,15 +296,15 @@ public class BlockchainPriceService {
         }
     }
 
-    private void updatePrices(List<List<InstrumentKey>> chunks) {
+    private void updatePrices(List<List<DexPair>> chunks) {
         CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
         StopWatch2 cacheTimeStopWatch = new StopWatch2();
-        for (List<InstrumentKey> chunk : chunks) {
+        for (List<DexPair> chunk : chunks) {
             executorService.submit(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdate(instrumentKey, lastBlockNumber));
+                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdate(instrumentKey));
                     } catch (Throwable e) {
                         log.error("Error onProcessed():", e);
                     } finally {
@@ -315,6 +315,12 @@ public class BlockchainPriceService {
                     }
                 }
             });
+        }
+        try {
+            countDownLatch.await();
+            priceUpdateListener.onUpdateCompleted(lastBlockNumber);
+        } catch (InterruptedException e) {
+            log.error("Interrupted exception: ", e);
         }
     }
 
@@ -347,7 +353,7 @@ public class BlockchainPriceService {
         pair.getReserves().setReserve0(reserve0);
         pair.getReserves().setReserve1(reserve1);
         pair.setUpdateBlockNumber(blockNumber);
-        for (Map.Entry<InstrumentKey, Set<Pair>> entry : instrumentKeyToPairs.entrySet()) {
+        for (Map.Entry<DexPair, Set<Pair>> entry : dexPairToPairs.entrySet()) {
             if (entry.getValue().contains(pair)) {
                 synchronized (instrumentsUpdated) {
                     instrumentsUpdated.add(entry.getKey());
@@ -357,32 +363,20 @@ public class BlockchainPriceService {
     }
 
 
-    public PriceResponse getPrice(Instrument instrument, double amount) {
-        if (!notSupportedInstruments.contains(instrument.getKey())) {
+    public PriceResponse getPrice(DexPair dexPair, double amount) {
+        if (!notSupportedInstruments.contains(dexPair)) {
+            Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
             int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
             BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
 
-            BestPriceResponse bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, instrument.getPrimaryDexInfo());
+            BestPriceResponse bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair.getDex());
 
-            if (bestAskPriceResponse == null) {
-                return null;
-            }
-
-            BestPriceResponse bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, instrument.getPrimaryDexInfo());
-
-            if (bestBidPriceResponse == null) {
-                return null;
-            }
+            BestPriceResponse bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair.getDex());
 
             return PriceResponse.builder()
-                    .bidPrice(bestBidPriceResponse.getBestPrice())
-                    .askPrice(bestAskPriceResponse.getBestPrice())
+                    .bidPrice(bestBidPriceResponse)
+                    .askPrice(bestAskPriceResponse)
                     .amount(amount)
-                    .bidPath(bestBidPriceResponse.getBestPath())
-                    .askPath(bestAskPriceResponse.getBestPath())
-                    .dex(instrument.getPrimaryDexInfo().name())
-                    .pair(instrument.getPair())
-                    .time(lastUpdateTime)
                     .build();
         } else {
             return null;
@@ -430,7 +424,7 @@ public class BlockchainPriceService {
         double price = 1.0 / resultDouble * amount;
 
         List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
-        return new BestPriceResponse(bestPathAsStr, price);
+        return new BestPriceResponse(bestPathAsStr, price, dexInfo.name());
     }
 
     public BestPriceResponse bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexInfo dexInfo) {
@@ -465,7 +459,7 @@ public class BlockchainPriceService {
         double price = 1.0 / amountOut * amount;
 
         List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
-        return new BestPriceResponse(bestPathAsStr, price);
+        return new BestPriceResponse(bestPathAsStr, price, dexInfo.name());
     }
 
     private List<Pair> getPairsForPath(List<StringWHV> path, DexInfo dexInfo) {

@@ -1,7 +1,7 @@
 package com.aa.dexrt.service.price.service.entities;
 
 import com.aa.dexrt.domain.DexInfo;
-import com.aa.dexrt.domain.InstrumentKey;
+import com.aa.dexrt.domain.DexPair;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,7 +17,7 @@ import java.util.List;
 @Builder
 @ToString
 public class DexPathItem {
-    InstrumentKey instrumentKey;
+    DexPair dexPair;
     String tokenFrom;
     String tokenTo;
     List<String> tokensPath;
@@ -25,6 +25,6 @@ public class DexPathItem {
 
     @JsonIgnore
     public DexPathItem cloneWithTokensPath(List<String> tokensPath) {
-        return new DexPathItem(instrumentKey, tokenFrom, tokenTo, tokensPath, dex);
+        return new DexPathItem(dexPair, tokenFrom, tokenTo, tokensPath, dex);
     }
 }

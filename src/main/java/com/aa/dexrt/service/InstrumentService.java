@@ -1,8 +1,8 @@
 package com.aa.dexrt.service;
 
 import com.aa.dexrt.configuration.ConfigurationConstants;
+import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.domain.Instrument;
-import com.aa.dexrt.domain.InstrumentKey;
 import com.aa.dexrt.repository.InstrumentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,10 +16,10 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class InstrumentService {
     private final InstrumentRepository instrumentRepository;
-    private Map<InstrumentKey, Instrument> instrumentsCache;
+    private Map<String, Instrument> instrumentsCache;
 
-    public Instrument getInstrumentByKey(InstrumentKey instrumentKey) {
-        return instrumentsCache.get(instrumentKey);
+    public Instrument getInstrumentByPair(String pair) {
+        return instrumentsCache.get(pair);
     }
 
     public List<Instrument> loadInstruments() {
@@ -29,10 +29,7 @@ public class InstrumentService {
             String quoteCurrency = Instrument.getQuoteCurrency(instrument.getPair());
             instrument.setQuoteCurrency(quoteCurrency);
             instrument.setQuoteCurrencyTokenId(Objects.requireNonNull(ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(quoteCurrency)));
-            InstrumentKey key = new InstrumentKey(instrument.getPair(), instrument.getPrimaryDexInfo());
-            instrument.setKey(key);
-
-            instrumentsCache.put(key, instrument);
+            instrumentsCache.put(instrument.getPair(), instrument);
         }
         return instruments;
     }

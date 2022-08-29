@@ -1,23 +1,18 @@
 package com.aa.dexrt.service.price.service;
 
+import com.aa.dexrt.api.DexOfferLevels;
+import com.aa.dexrt.api.IDexOfferLevel;
 import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexInfo;
-import com.aa.dexrt.domain.Instrument;
-import com.aa.dexrt.domain.InstrumentKey;
+import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.domain.InstrumentUtil;
-import com.aa.dexrt.service.InstrumentService;
-import com.aa.dexrt.service.TokenInfoService;
-import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
-import com.aa.dexrt.service.price.service.entities.MultiDexBestPriceResponse;
-import com.aa.dexrt.service.price.service.entities.MultiDexOfferLevel;
-import com.aa.dexrt.service.price.service.entities.PriceResponse;
+import com.aa.dexrt.api.MultiDexOfferLevel;
 import com.aa.dexrt.util.Tuple;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -32,29 +27,23 @@ public class MultiDexPriceService {
     private final CachedPriceService cachedPriceService;
     private final Map<Tuple<String, String>, List<List<DexPathItem>>> pathCache = new ConcurrentHashMap<>();
 
-    public Map<Double, MultiDexOfferLevel> getOffers(String pair, String tokenId, double amount) {
-        Map<Double, MultiDexOfferLevel> offers = new HashMap<>();
+    public DexOfferLevels getOffers(String pair, String tokenId, double amount) {
         String quote = InstrumentUtil.getQuoteCurrency(pair);
         String base = InstrumentUtil.getBaseCurrency(pair, quote);
         String quoteTokenId = ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(quote);
 
 
         List<List<DexPathItem>> paths = buildMultiDexPaths(quote, quoteTokenId, base, tokenId);
+        Map<Double, IDexOfferLevel> bidLevels = new HashMap<>();
+        Map<Double, IDexOfferLevel> askLevels = new HashMap<>();
 
-        MultiDexBestPriceResponse bestAskPrice = getBestAsk(paths, amount);
-        MultiDexBestPriceResponse bestBidPrice = getBestBid(paths, amount);
-        if (bestAskPrice != null && bestBidPrice != null) {
-            MultiDexOfferLevel multiDexOfferLevel = new MultiDexOfferLevel(amount,
-                    bestBidPrice.getBestPrice(),
-                    bestAskPrice.getBestPrice(),
-                    bestBidPrice.getBestPath(),
-                    bestAskPrice.getBestPath());
-            offers.put(amount, multiDexOfferLevel);
-        }
-        return offers;
+        bidLevels.put(amount, getBestBid(paths, amount));
+        askLevels.put(amount, getBestAsk(paths, amount));
+
+        return new DexOfferLevels(bidLevels, askLevels);
     }
 
-    private MultiDexBestPriceResponse getBestBid(List<List<DexPathItem>> paths, double amount) {
+    private MultiDexOfferLevel getBestBid(List<List<DexPathItem>> paths, double amount) {
         double bestBidPrice = Double.NEGATIVE_INFINITY;
         List<DexPathItem> bestPath = null;
 
@@ -64,7 +53,7 @@ public class MultiDexPriceService {
             List<DexPathItem> bidPath = new ArrayList<>();
             for (; i < dexPathItems.size(); i++) {
                 DexPathItem dexPathItem = dexPathItems.get(i);
-                BestPriceResponse bestPriceResponse = cachedPriceService.getBidPrice(dexPathItem.getInstrumentKey(), dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount);
+                BestPriceResponse bestPriceResponse = cachedPriceService.getBidPrice(dexPathItem.getDexPair(), dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount);
 
                 if (bestPriceResponse == null) {
                     break;
@@ -87,11 +76,11 @@ public class MultiDexPriceService {
         }
         Collections.reverse(bestPath);
 
-        return new MultiDexBestPriceResponse(bestPath, bestBidPrice);
+        return new MultiDexOfferLevel(amount, bestBidPrice, bestPath);
     }
 
 
-    private MultiDexBestPriceResponse getBestAsk(List<List<DexPathItem>> paths, double amount) {
+    private MultiDexOfferLevel getBestAsk(List<List<DexPathItem>> paths, double amount) {
         double bestAskPrice = Double.POSITIVE_INFINITY;
         List<DexPathItem> bestPath = null;
 
@@ -101,7 +90,7 @@ public class MultiDexPriceService {
             int i = 0;
             for (; i < dexPathItems.size(); i++) {
                 DexPathItem dexPathItem = dexPathItems.get(i);
-                BestPriceResponse bestPriceResponse = cachedPriceService.getAskPrice(dexPathItem.getInstrumentKey(), dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount);
+                BestPriceResponse bestPriceResponse = cachedPriceService.getAskPrice(dexPathItem.getDexPair(), dexPathItem.getTokenTo(), dexPathItem.getTokenFrom(), currentAmount);
 
                 if (bestPriceResponse == null) {
                     break;
@@ -122,7 +111,7 @@ public class MultiDexPriceService {
             return null;
         }
 
-        return new MultiDexBestPriceResponse(bestPath, bestAskPrice);
+        return new MultiDexOfferLevel(amount, bestAskPrice, bestPath);
     }
 
     private List<List<DexPathItem>> buildMultiDexPaths(String coinFrom, String tokenFrom, String coinTo, String tokenTo) {
@@ -154,12 +143,12 @@ public class MultiDexPriceService {
             List<DexPathItem> dexPathItems = new ArrayList<>();
 
             for (DexInfo dexInfo : DexInfo.values()) {
-                InstrumentKey instrumentKey = new InstrumentKey(coinTo + coinFrom, dexInfo);
+                DexPair dexPair = new DexPair(coinTo + coinFrom, dexInfo);
                 DexPathItem dexPathItem = new DexPathItem();
                 dexPathItem.setDex(dexInfo);
                 dexPathItem.setTokenFrom(tokenFrom);
                 dexPathItem.setTokenTo(tokenTo);
-                dexPathItem.setInstrumentKey(instrumentKey);
+                dexPathItem.setDexPair(dexPair);
                 dexPathItems.add(dexPathItem);
             }
             return dexPathItems;

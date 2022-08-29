@@ -1,5 +1,6 @@
-package com.aa.dexrt.service.price.service.entities;
+package com.aa.dexrt.api;
 
+import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -15,8 +16,6 @@ import java.util.List;
 @ToString
 public class MultiDexOfferLevel implements IDexOfferLevel {
     private double amount;
-    private double bid;
-    private double ask;
-    private List<DexPathItem> bidPath;
-    private List<DexPathItem> askPath;
+    private double price;
+    private List<DexPathItem> path;
 }
