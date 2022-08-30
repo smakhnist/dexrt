@@ -28,8 +28,10 @@ public class CachedPriceService {
     private final TokenInfoService tokenInfoService;
 
     public void addPriceToCache(DexPair dexPair, PriceResponse priceResponse) {
-        addAskPriceToCache(dexPair, priceResponse.getAskPrice(), priceResponse.getAmount());
-        addBidPriceToCache(dexPair, priceResponse.getBidPrice(), priceResponse.getAmount());
+        if (priceResponse != null) {
+            addAskPriceToCache(dexPair, priceResponse.getAskPrice(), priceResponse.getAmount());
+            addBidPriceToCache(dexPair, priceResponse.getBidPrice(), priceResponse.getAmount());
+        }
     }
 
     public BestPriceResponse getAskPrice(DexPair dexPair, String tokenTo, String tokenFrom, double amount) {
