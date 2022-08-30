@@ -79,23 +79,23 @@ public class CachedPriceService {
                                                                Map<String, Map<String, Map<Double, BestPriceResponse>>> cache,
                                                                boolean ascSort) {
         Map<Double, BestPriceResponse> result = new HashMap<>();
+        Map<Double, List<BestPriceResponse>> allDexPrices = new HashMap<>();
         if (cache.containsKey(pair)) {
             for (Map.Entry<String, Map<Double, BestPriceResponse>> dexPricesEntry : cache.get(pair).entrySet()) {
-                Map<Double, List<BestPriceResponse>> allDexPrices = new HashMap<>();
                 if (!CollectionUtils.isEmpty(dexPricesEntry.getValue())) {
                     for (Map.Entry<Double, BestPriceResponse> entry : dexPricesEntry.getValue().entrySet()) {
                         allDexPrices.putIfAbsent(entry.getKey(), new ArrayList<>());
                         allDexPrices.get(entry.getKey()).add(entry.getValue());
                     }
-
-                    for (Map.Entry<Double, List<BestPriceResponse>> allPrices : allDexPrices.entrySet()) {
-                        List<BestPriceResponse> sortedPrices = allPrices.getValue().stream().
-                                sorted(Comparator.comparingDouble(BestPriceResponse::getBestPrice)).collect(Collectors.toList());
-
-                        BestPriceResponse bestPriceResponse = ascSort ? sortedPrices.get(0) : sortedPrices.get(sortedPrices.size() - 1);
-                        result.put(allPrices.getKey(), bestPriceResponse);
-                    }
                 }
+            }
+
+            for (Map.Entry<Double, List<BestPriceResponse>> allPrices : allDexPrices.entrySet()) {
+                List<BestPriceResponse> sortedPrices = allPrices.getValue().stream().
+                        sorted(Comparator.comparingDouble(BestPriceResponse::getBestPrice)).collect(Collectors.toList());
+
+                BestPriceResponse bestPriceResponse = ascSort ? sortedPrices.get(0) : sortedPrices.get(sortedPrices.size() - 1);
+                result.put(allPrices.getKey(), bestPriceResponse);
             }
         }
         return result;
