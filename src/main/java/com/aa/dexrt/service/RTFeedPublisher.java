@@ -79,10 +79,6 @@ public class RTFeedPublisher {
                     for (String pair : updatedPairs) {
                         List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);
                         if (!CollectionUtils.isEmpty(clientSubscriptionList)) {
-                            Set<Double> levelsToObtainForKey = new HashSet<>();
-                            for (ClientSubscription clientSubscription : clientSubscriptionList) {
-                                levelsToObtainForKey.addAll(clientSubscription.getAmounts().get(pair));
-                            }
 
                             Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
                             Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestBidsForPair(pair);
@@ -90,6 +86,7 @@ public class RTFeedPublisher {
                             for (ClientSubscription subItem : clientSubscriptionList) {
                                 Map<Double, DexOfferLevel> bidDexOfferLevelList = new HashMap<>();
                                 Map<Double, DexOfferLevel> askDexOfferLevelList = new HashMap<>();
+                                Set<Double> levelsToObtainForKey = subItem.getAmounts().get(pair);
 
                                 for (Double levelSize : levelsToObtainForKey) {
                                     if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
