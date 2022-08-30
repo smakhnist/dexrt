@@ -1,11 +1,11 @@
 package com.aa.dexrt.service.price.service;
 
-import com.aa.dexrt.api.DexOfferLevels;
 import com.aa.dexrt.api.IDexOfferLevel;
 import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.domain.InstrumentUtil;
+import com.aa.dexrt.domain.MultiDexResponseOffers;
 import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import com.aa.dexrt.api.MultiDexOfferLevel;
@@ -27,20 +27,20 @@ public class MultiDexPriceService {
     private final CachedPriceService cachedPriceService;
     private final Map<Tuple<String, String>, List<List<DexPathItem>>> pathCache = new ConcurrentHashMap<>();
 
-    public DexOfferLevels getOffers(String pair, String tokenId, double amount) {
+    public MultiDexResponseOffers getOffers(String pair, String tokenId, double amount) {
         String quote = InstrumentUtil.getQuoteCurrency(pair);
         String base = InstrumentUtil.getBaseCurrency(pair, quote);
         String quoteTokenId = ConfigurationConstants.QUOTE_CURRENCY_TOKENS.get(quote);
 
 
         List<List<DexPathItem>> paths = buildMultiDexPaths(quote, quoteTokenId, base, tokenId);
-        Map<Double, IDexOfferLevel> bidLevels = new HashMap<>();
-        Map<Double, IDexOfferLevel> askLevels = new HashMap<>();
+        Map<Double, MultiDexOfferLevel> bidLevels = new HashMap<>();
+        Map<Double, MultiDexOfferLevel> askLevels = new HashMap<>();
 
         bidLevels.put(amount, getBestBid(paths, amount));
         askLevels.put(amount, getBestAsk(paths, amount));
 
-        return new DexOfferLevels(bidLevels, askLevels);
+        return new MultiDexResponseOffers(bidLevels, askLevels);
     }
 
     private MultiDexOfferLevel getBestBid(List<List<DexPathItem>> paths, double amount) {

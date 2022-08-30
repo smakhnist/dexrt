@@ -179,7 +179,7 @@ public class BlockchainPriceService {
         }
 
         List<String> addresses = new ArrayList<>();
-        int totalSize = instrumentsList.size() * DexInfo.values().length;
+
         for (Instrument instrument : instrumentsList) {
             for (DexInfo dexInfo : DexInfo.values()) {
                 String factoryId = dexInfo.getFactoryContractTokenId();
@@ -236,10 +236,9 @@ public class BlockchainPriceService {
                 if (!isHavePairsForInstrument(dexPair, paths)) {
                     notSupportedInstruments.add(dexPair);
                 }
-
-                count++;
-                log.info("Got addresses for {} of {} instruments", count, totalSize);
             }
+            count++;
+            log.info("Got addresses for {} of {} instruments", count, instrumentsList.size());
         }
 
         if (!addresses.isEmpty()) {

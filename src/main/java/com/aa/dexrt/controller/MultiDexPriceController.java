@@ -20,7 +20,7 @@ public class MultiDexPriceController {
 
     @PostMapping(value = "/get_offers")
     public MultiDexResponseOffers getOffers(@RequestBody MultiDexRequestOffers multiDexRequestOffers) {
-        return new MultiDexResponseOffers(multiDexPriceService.getOffers(multiDexRequestOffers.getPair(), multiDexRequestOffers.getTokenId(),multiDexRequestOffers.getAmount()));
+        return multiDexPriceService.getOffers(multiDexRequestOffers.getPair(), multiDexRequestOffers.getTokenId(),multiDexRequestOffers.getAmount());
     }
 }
 

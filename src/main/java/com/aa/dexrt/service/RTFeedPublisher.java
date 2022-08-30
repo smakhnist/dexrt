@@ -14,7 +14,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferLevel;
-import com.aa.dexrt.api.DexOfferLevels;
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.api.IDexOfferLevel;
 import com.aa.dexrt.domain.ClientSubscription;
@@ -86,11 +85,11 @@ public class RTFeedPublisher {
                             }
 
                             Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
-                            Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestAsksForPair(pair);
+                            Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestBidsForPair(pair);
 
                             for (ClientSubscription subItem : clientSubscriptionList) {
-                                Map<Double, IDexOfferLevel> bidDexOfferLevelList = new HashMap<>();
-                                Map<Double, IDexOfferLevel> askDexOfferLevelList = new HashMap<>();
+                                Map<Double, DexOfferLevel> bidDexOfferLevelList = new HashMap<>();
+                                Map<Double, DexOfferLevel> askDexOfferLevelList = new HashMap<>();
 
                                 for (Double levelSize : levelsToObtainForKey) {
                                     if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
@@ -104,9 +103,9 @@ public class RTFeedPublisher {
                                     }
                                 }
 
-                                DexOfferLevels dexOfferLevels = new DexOfferLevels(bidDexOfferLevelList, askDexOfferLevelList);
                                 DexOfferRT dexOfferRT = DexOfferRT.builder()
-                                        .dexOfferLevels(dexOfferLevels)
+                                        .askLevels(askDexOfferLevelList)
+                                        .bidLevels(bidDexOfferLevelList)
                                         .time(NtpDateProvider.getAsLong())
                                         .latestChangeBlockNumber(blockNumber)
                                         .pair(pair).build();

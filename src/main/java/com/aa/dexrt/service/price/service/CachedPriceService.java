@@ -74,10 +74,11 @@ public class CachedPriceService {
     }
 
     public Map<Double, BestPriceResponse> getBestPricesForPair(String pair,
-                                                               Map<String, Map<String, Map<Double, BestPriceResponse>>> cache, boolean ascSort) {
+                                                               Map<String, Map<String, Map<Double, BestPriceResponse>>> cache,
+                                                               boolean ascSort) {
         Map<Double, BestPriceResponse> result = new HashMap<>();
         if (cache.containsKey(pair)) {
-            for (Map.Entry<String, Map<Double, BestPriceResponse>> dexPricesEntry : askCache.get(pair).entrySet()) {
+            for (Map.Entry<String, Map<Double, BestPriceResponse>> dexPricesEntry : cache.get(pair).entrySet()) {
                 Map<Double, List<BestPriceResponse>> allDexPrices = new HashMap<>();
                 if (!CollectionUtils.isEmpty(dexPricesEntry.getValue())) {
                     for (Map.Entry<Double, BestPriceResponse> entry : dexPricesEntry.getValue().entrySet()) {
