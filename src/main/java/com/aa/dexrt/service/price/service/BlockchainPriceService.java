@@ -309,9 +309,6 @@ public class BlockchainPriceService {
                         log.error("Error onProcessed():", e);
                     } finally {
                         countDownLatch.countDown();
-                        if (countDownLatch.getCount() == 0){
-                            healthMonitor.getDexQuotesSecondaryCallTotalTime().add(cacheTimeStopWatch.stop());
-                        }
                     }
                 }
             });
@@ -319,6 +316,7 @@ public class BlockchainPriceService {
         try {
             countDownLatch.await();
             priceUpdateListener.onUpdateCompleted(allUpdated, lastBlockNumber);
+            healthMonitor.getDexQuotesCallTotalTime().add(cacheTimeStopWatch.stop());
         } catch (InterruptedException e) {
             log.error("Interrupted exception: ", e);
         }

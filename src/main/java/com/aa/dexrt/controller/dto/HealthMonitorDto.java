@@ -16,7 +16,7 @@ import lombok.Setter;
 public class HealthMonitorDto {
 
     private CurrMaxAvgDto dexQuotesPrimaryCallTotalTime;
-    private CurrMaxAvgDto dexQuotesSecondaryCallTotalTime;
+    private CurrMaxAvgDto dexQuotesCallTotalTime;
     private CurrMaxAvgDto deliveryPoolQueueSize;
     private Date lastDexPriceServiceUpdateTime;
 
