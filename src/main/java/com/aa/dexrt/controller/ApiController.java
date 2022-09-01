@@ -26,7 +26,7 @@ public class ApiController {
 
     @GetMapping("/instruments")
     public List<Instrument> getInstruments() {
-        return instrumentService.loadInstruments();
+        return instrumentService.getInstrumentsExcludeCore();
     }
 
     @GetMapping("/dex_commissions_map")

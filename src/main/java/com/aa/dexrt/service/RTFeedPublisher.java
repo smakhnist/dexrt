@@ -8,21 +8,20 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.configuration.ConfigurationConstants;
+import com.aa.dexrt.api.IDexOfferLevel;
 import com.aa.dexrt.domain.ClientSubscription;
-import com.aa.dexrt.domain.Instrument;
-import com.aa.dexrt.domain.InstrumentKey;
-import com.aa.dexrt.domain.InstrumentUtil;
-import com.aa.dexrt.domain.LevelItemKey;
+import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
+import com.aa.dexrt.service.price.service.CachedPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
+import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
@@ -42,8 +41,9 @@ public class RTFeedPublisher {
     private final BlockchainPriceService blockchainPriceService;
     private final InstrumentService instrumentService;
     private final HealthMonitor healthMonitor;
+    private final CachedPriceService cachedPriceService;
 
-    private final Map<InstrumentKey, List<ClientSubscription>> keyToSubscriptions = new ConcurrentHashMap<>();
+    private final Map<String, List<ClientSubscription>> pairToSubscriptions = new ConcurrentHashMap<>();
     private final Map<String, ClientSubscription> sessionIdToSubscription = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
@@ -54,72 +54,62 @@ public class RTFeedPublisher {
 
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
 
-                private final Map<InstrumentKey, DexOfferRT> multidexCrossPairCache = new HashMap<>();
-
                 @Override
-                public void onInit() {
-                    multidexCrossPairCache.clear();
+                public void onUpdate(DexPair dexPair) {
+                    processInstrument(dexPair);
                 }
 
-                public void onUpdatePriority(InstrumentKey instrumentKey, long blockNumber) {
-                    String quoteCurrency = InstrumentUtil.getQuoteCurrency(instrumentKey.getPair());
-                    String baseCurrency = InstrumentUtil.getBaseCurrency(instrumentKey.getPair(), quoteCurrency);
-
-                    if (ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES.contains(quoteCurrency)
-                            && ConfigurationConstants.SUPPORTED_QUOTE_CURRENCIES.contains(baseCurrency)) { // multidex pair
-                        processInstrument(instrumentKey, blockNumber, true);
-                    }
-                }
-
-                @Override
-                public void onUpdateSecondary(InstrumentKey instrumentKey, long blockNumber) {
-                    if (!multidexCrossPairCache.containsKey(instrumentKey)) {
-                        processInstrument(instrumentKey, blockNumber, false);
-                    }
-                }
-
-                private void processInstrument(InstrumentKey instrumentKey, long blockNumber, boolean storeInCache) {
-                    Instrument instrument = instrumentService.getInstrumentByKey(instrumentKey);
-
-                    List<ClientSubscription> clientSubscriptionList = keyToSubscriptions.getOrDefault(instrumentKey, Collections.emptyList());
+                private void processInstrument(DexPair dexPair) {
+                    List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.getOrDefault(dexPair.getPair(), Collections.emptyList());
 
                     Set<Double> levelsToObtainForKey = new HashSet<>();
                     for (ClientSubscription clientSubscription : clientSubscriptionList){
-                        levelsToObtainForKey.addAll(clientSubscription.getAmounts().get(instrumentKey));
+                        levelsToObtainForKey.addAll(clientSubscription.getAmounts().get(dexPair.getPair()));
                     }
 
-                    Map<LevelItemKey, PriceResponse> priceResponseMap = new HashMap<>();
                     for (Double levelSize : levelsToObtainForKey) {
-                        PriceResponse priceResponse = blockchainPriceService.getPrice(instrument, levelSize);
-                        LevelItemKey levelItemKey = new LevelItemKey(instrumentKey, levelSize);
-                        if (priceResponse != null) {
-                            priceResponseMap.putIfAbsent(levelItemKey, priceResponse);
-                        }
+                        PriceResponse priceResponse = blockchainPriceService.getPrice(dexPair, levelSize);
+                        cachedPriceService.addPriceToCache(dexPair, priceResponse);
                     }
+                }
 
-                    for (ClientSubscription subItem : clientSubscriptionList) {
-                        Set<Double> amounts = subItem.getAmounts().get(instrumentKey);
-                        Map<Double, DexOfferLevel> levels = new TreeMap<>();
-                        for (double amount : amounts) {
-                            PriceResponse priceResponse = priceResponseMap.get(new LevelItemKey(instrumentKey, amount));
-                            if (priceResponse != null) {
-                                levels.put(amount, new DexOfferLevel(amount, priceResponse.getBidPrice(), priceResponse.getAskPrice(), priceResponse.getAskPath(),
-                                        priceResponse.getBidPath()));
+                @Override
+                public void onUpdateCompleted(List<DexPair> updated, long blockNumber) {
+                    Set<String> updatedPairs = updated.stream().map(DexPair::getPair).collect(Collectors.toSet());
+                    for (String pair : updatedPairs) {
+                        List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);
+                        if (!CollectionUtils.isEmpty(clientSubscriptionList)) {
+
+                            Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
+                            Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestBidsForPair(pair);
+
+                            for (ClientSubscription subItem : clientSubscriptionList) {
+                                Map<Double, DexOfferLevel> bidDexOfferLevelList = new HashMap<>();
+                                Map<Double, DexOfferLevel> askDexOfferLevelList = new HashMap<>();
+                                Set<Double> levelsToObtainForKey = subItem.getAmounts().get(pair);
+
+                                for (Double levelSize : levelsToObtainForKey) {
+                                    if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
+                                        BestPriceResponse bestPriceResponse = bestBids.get(levelSize);
+                                        bidDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                    }
+
+                                    if (!CollectionUtils.isEmpty(bestAsks) && bestAsks.get(levelSize) != null) {
+                                        BestPriceResponse bestPriceResponse = bestAsks.get(levelSize);
+                                        askDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                    }
+                                }
+
+                                DexOfferRT dexOfferRT = DexOfferRT.builder()
+                                        .askLevels(askDexOfferLevelList)
+                                        .bidLevels(bidDexOfferLevelList)
+                                        .time(NtpDateProvider.getAsLong())
+                                        .latestChangeBlockNumber(blockNumber)
+                                        .pair(pair).build();
+
+                                sendDexOffer(subItem, dexOfferRT);
                             }
-                        }
 
-                        if (!CollectionUtils.isEmpty(levels)) {
-                            DexOfferRT dexOfferRT = DexOfferRT.builder().dex(instrumentKey.getDex().toString())
-                                    .time(NtpDateProvider.getAsLong())
-                                    .pair(instrumentKey.getPair())
-                                    .latestChangeBlockNumber(blockNumber)
-                                    .offerLevels(levels)
-                                    .build();
-
-                            if (storeInCache) {
-                                multidexCrossPairCache.put(instrumentKey, dexOfferRT);
-                            }
-                            sendDexOffer(subItem, dexOfferRT);
                         }
                     }
                 }
@@ -153,10 +143,9 @@ public class RTFeedPublisher {
                 clientSubscription.setExecutor(ThreadUtil.newSingleThreadExecutorExposed());
                 sessionIdToSubscription.put(session.getId(), clientSubscription);
             }
-            for (Map.Entry<InstrumentKey, Set<Double>> entry : clientSubscription.getAmounts().entrySet()) {
-                InstrumentKey iKey = entry.getKey();
-                keyToSubscriptions.putIfAbsent(iKey, new ArrayList<>());
-                keyToSubscriptions.get(iKey).add(clientSubscription);
+            for (Map.Entry<String, Set<Double>> entry : clientSubscription.getAmounts().entrySet()) {
+                pairToSubscriptions.putIfAbsent(entry.getKey(), new ArrayList<>());
+                pairToSubscriptions.get(entry.getKey()).add(clientSubscription);
             }
         } else {
             try {
@@ -168,7 +157,7 @@ public class RTFeedPublisher {
     }
 
     public void removeSession(WebSocketSession session) {
-        for (List<ClientSubscription> clientSubscriptions: keyToSubscriptions.values()) {
+        for (List<ClientSubscription> clientSubscriptions: pairToSubscriptions.values()) {
             clientSubscriptions.removeIf(clientSubscription -> clientSubscription.getSession().getId().equals(session.getId()));
         }
 
@@ -177,11 +166,10 @@ public class RTFeedPublisher {
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
         int subscriptionItemAmount = 0;
-        for (Map.Entry<InstrumentKey, List<ClientSubscription>> entry: keyToSubscriptions.entrySet()){
-            InstrumentKey iKey = entry.getKey();
+        for (Map.Entry<String, List<ClientSubscription>> entry: pairToSubscriptions.entrySet()){
             Set<Double> amountsPerInstrument = new HashSet<>();
             for (ClientSubscription clientSubscription : entry.getValue()){
-                amountsPerInstrument.addAll(clientSubscription.getAmounts().get(iKey));
+                amountsPerInstrument.addAll(clientSubscription.getAmounts().get(entry.getKey()));
             }
             subscriptionItemAmount += amountsPerInstrument.size();
         }
@@ -219,7 +207,7 @@ public class RTFeedPublisher {
                 log.warn("Unable to close active session {}", session.getId());
             }
         }
-        keyToSubscriptions.clear();
+        pairToSubscriptions.clear();
         sessionIdToSubscription.clear();
     }
 }

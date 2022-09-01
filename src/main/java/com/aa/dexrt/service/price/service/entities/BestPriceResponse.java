@@ -10,5 +10,5 @@ import java.util.List;
 public class BestPriceResponse {
     List<String> bestPath;
     double bestPrice;
-    List<Pair> pairs;
+    String dex;
 }

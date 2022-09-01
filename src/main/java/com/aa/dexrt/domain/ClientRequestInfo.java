@@ -10,5 +10,5 @@ public class ClientRequestInfo {
     private String clientRequestId;
     private StrategyType strategyType;
 
-    private Map<InstrumentKey, List<Double>> amounts;
+    private Map<DexPair, List<Double>> amounts;
 }

@@ -1,10 +1,11 @@
 package com.aa.dexrt.service.price.service;
 
 
-import com.aa.dexrt.domain.InstrumentKey;
+import com.aa.dexrt.domain.DexPair;
+
+import java.util.List;
 
 public interface IPriceUpdateListener {
-    void onInit();
-    void onUpdatePriority(InstrumentKey instrumentKey, long blockNumber);
-    void onUpdateSecondary(InstrumentKey instrumentKey, long blockNumber);
+    void onUpdate(DexPair dexPair);
+    void onUpdateCompleted(List<DexPair> updated, long blockNumber);
 }

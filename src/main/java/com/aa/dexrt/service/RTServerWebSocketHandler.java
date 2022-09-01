@@ -1,10 +1,8 @@
 package com.aa.dexrt.service;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -18,10 +16,9 @@ import com.aa.dexrt.api.RTWelcomeMessage;
 import com.aa.dexrt.api.request.DexrtRequest;
 import com.aa.dexrt.api.request.InstrumentRequest;
 import com.aa.dexrt.api.request.OperationRequestType;
-import com.aa.dexrt.api.request.StrategyType;
 import com.aa.dexrt.domain.ClientSubscription;
 import com.aa.dexrt.domain.DexInfo;
-import com.aa.dexrt.domain.InstrumentKey;
+import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.util.RTServerUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -74,10 +71,9 @@ public class RTServerWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void handleSubscribeOperation(WebSocketSession session, DexrtRequest requestVO) {
-        Map<InstrumentKey, Set<Double>> map = new HashMap<>();
+        Map<String, Set<Double>> map = new HashMap<>();
         for (InstrumentRequest instrumentRequest : requestVO.getInstruments()){
-            InstrumentKey instrumentKey = new InstrumentKey(instrumentRequest.getPair(), DexInfo.valueOf(instrumentRequest.getDex()));
-            map.put(instrumentKey, new HashSet<>(instrumentRequest.getAmounts()));
+            map.put(instrumentRequest.getPair(), new HashSet<>(instrumentRequest.getAmounts()));
         }
 
         ClientSubscription clientSubscription = ClientSubscription.builder().clientRequestId(requestVO.getClientId())

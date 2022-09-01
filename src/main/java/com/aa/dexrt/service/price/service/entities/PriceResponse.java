@@ -16,24 +16,9 @@ import lombok.ToString;
 @Builder
 @ToString
 public class PriceResponse {
-    long time;
-    Double askPrice;
-    Double bidPrice;
-    String pair;
-    String dex;
-    List<String> askPath;
-    List<String> bidPath;
-    List<Pair> askPairs;
-    List<Pair> bidPairs;
+    BestPriceResponse askPrice;
+    BestPriceResponse bidPrice;
     double amount;
 
-    public boolean hasPriceChanged(PriceResponse priceResponse){
-        if (priceResponse == null){
-            return true;
-        }
-
-        return !Objects.equals(priceResponse.getAskPrice(), askPrice)
-                || !Objects.equals(priceResponse.getBidPrice(), bidPrice)
-                || !Objects.equals(priceResponse.getAmount(), amount);
-    }
+ 
 }

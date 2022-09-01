@@ -19,5 +19,5 @@ public class ClientSubscription {
     private String clientRequestId;
     private StrategyType strategyType;
 
-    private Map<InstrumentKey, Set<Double>> amounts;
+    private Map<String, Set<Double>> amounts;
 }

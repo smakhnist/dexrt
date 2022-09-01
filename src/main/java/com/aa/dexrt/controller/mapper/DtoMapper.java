@@ -16,7 +16,7 @@ public class DtoMapper {
         HealthMonitorDto healthMonitorDto = new HealthMonitorDto();
 
         healthMonitorDto.setDexQuotesPrimaryCallTotalTime(toDto(healthMonitor.getDexQuotesPrimaryCallTotalTime()));
-        healthMonitorDto.setDexQuotesSecondaryCallTotalTime(toDto(healthMonitor.getDexQuotesSecondaryCallTotalTime()));
+        healthMonitorDto.setDexQuotesCallTotalTime(toDto(healthMonitor.getDexQuotesCallTotalTime()));
 
         healthMonitorDto.setDeliveryPoolQueueSize(toDto(healthMonitor.getDeliveryPoolQueueSize()));
 
