@@ -63,7 +63,7 @@ public class DexArbPriceService {
             levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
         }
 
-        DexOfferLevel multiDexBid = multiDexPriceService.getBestBid(base, quote, tokenId, quoteTokenId, newAmount);
+        DexOfferLevel multiDexBid = multiDexPriceService.getBestBid(quote, base, quoteTokenId, tokenId, newAmount);
 
         if (multiDexBid != null) {
             levels.add(getPriceForBidAsk(ask, multiDexBid, amount, newAmount));
