@@ -1,9 +1,9 @@
 package com.aa.dexrt.service.price.service;
 
+import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
-import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,8 +21,8 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class CachedPriceService {
 
-    private final Map<String, Map<String, Map<Double, BestPriceResponse>>> askCache = new HashMap<>(); // pair -> dex -> amount -> price
-    private final Map<String, Map<String, Map<Double, BestPriceResponse>>> bidCache = new HashMap<>();
+    private final Map<String, Map<String, Map<Double, DexOfferLevel>>> askCache = new HashMap<>(); // pair -> dex -> amount -> price
+    private final Map<String, Map<String, Map<Double, DexOfferLevel>>> bidCache = new HashMap<>();
 
     private final BlockchainPriceService blockchainPriceService;
     private final TokenInfoService tokenInfoService;
@@ -34,32 +34,32 @@ public class CachedPriceService {
         }
     }
 
-    public BestPriceResponse getAskPrice(DexPair dexPair, String tokenTo, String tokenFrom, double amount) {
-        BestPriceResponse bestPriceResponse = getAskFromCacheByInstrumentKey(dexPair, amount);
+    public DexOfferLevel getAskPrice(DexPair dexPair, String tokenTo, String tokenFrom, double amount) {
+        DexOfferLevel bestPriceResponse = getAskFromCacheByInstrumentKey(dexPair, amount);
         if (bestPriceResponse != null) {
             return bestPriceResponse;
         } else {
-            return blockchainPriceService.bestAskPrice(tokenTo, tokenFrom, amount, getAmountWei(amount, tokenFrom), dexPair.getDex());
+            return blockchainPriceService.bestAskPrice(tokenTo, tokenFrom, amount, getAmountWei(amount, tokenFrom), dexPair);
         }
     }
 
-    public BestPriceResponse getBidPrice(DexPair dexPair, String tokenTo, String tokenFrom, double amount) {
-        BestPriceResponse bestPriceResponse = getBidFromCacheByInstrumentKey(dexPair, amount);
+    public DexOfferLevel getBidPrice(DexPair dexPair, String tokenTo, String tokenFrom, double amount) {
+        DexOfferLevel bestPriceResponse = getBidFromCacheByInstrumentKey(dexPair, amount);
         if (bestPriceResponse != null) {
             return bestPriceResponse;
         } else {
-            return blockchainPriceService.bestBidPrice(tokenTo, tokenFrom, amount, getAmountWei(amount, tokenFrom), dexPair.getDex());
+            return blockchainPriceService.bestBidPrice(tokenTo, tokenFrom, amount, getAmountWei(amount, tokenFrom), dexPair);
         }
     }
 
-    private BestPriceResponse getBidFromCacheByInstrumentKey(DexPair dexPair, double amount) {
+    private DexOfferLevel getBidFromCacheByInstrumentKey(DexPair dexPair, double amount) {
         if (bidCache.containsKey(dexPair.getPair()) && bidCache.get(dexPair.getPair()).containsKey(dexPair.getDex().name())) {
             return bidCache.get(dexPair.getPair()).get(dexPair.getDex().name()).get(amount);
         }else {
             return null;
         }
     }
-    private BestPriceResponse getAskFromCacheByInstrumentKey(DexPair dexPair, double amount) {
+    private DexOfferLevel getAskFromCacheByInstrumentKey(DexPair dexPair, double amount) {
         if (askCache.containsKey(dexPair.getPair()) && askCache.get(dexPair.getPair()).containsKey(dexPair.getDex().name())) {
             return askCache.get(dexPair.getPair()).get(dexPair.getDex().name()).get(amount);
         }else {
@@ -67,41 +67,41 @@ public class CachedPriceService {
         }
     }
 
-    public Map<Double, BestPriceResponse> getBestAsksForPair(String pair) {
+    public Map<Double, DexOfferLevel> getBestAsksForPair(String pair) {
         return getBestPricesForPair(pair, askCache, true);
     }
 
-    public Map<Double, BestPriceResponse> getBestBidsForPair(String pair) {
+    public Map<Double, DexOfferLevel> getBestBidsForPair(String pair) {
         return getBestPricesForPair(pair, bidCache, false);
     }
 
-    public Map<Double, BestPriceResponse> getBestPricesForPair(String pair,
-                                                               Map<String, Map<String, Map<Double, BestPriceResponse>>> cache,
+    public Map<Double, DexOfferLevel> getBestPricesForPair(String pair,
+                                                               Map<String, Map<String, Map<Double, DexOfferLevel>>> cache,
                                                                boolean ascSort) {
-        Map<Double, BestPriceResponse> result = new HashMap<>();
-        Map<Double, List<BestPriceResponse>> allDexPrices = new HashMap<>();
+        Map<Double, DexOfferLevel> result = new HashMap<>();
+        Map<Double, List<DexOfferLevel>> allDexPrices = new HashMap<>();
         if (cache.containsKey(pair)) {
-            for (Map.Entry<String, Map<Double, BestPriceResponse>> dexPricesEntry : cache.get(pair).entrySet()) {
+            for (Map.Entry<String, Map<Double, DexOfferLevel>> dexPricesEntry : cache.get(pair).entrySet()) {
                 if (!CollectionUtils.isEmpty(dexPricesEntry.getValue())) {
-                    for (Map.Entry<Double, BestPriceResponse> entry : dexPricesEntry.getValue().entrySet()) {
+                    for (Map.Entry<Double, DexOfferLevel> entry : dexPricesEntry.getValue().entrySet()) {
                         allDexPrices.putIfAbsent(entry.getKey(), new ArrayList<>());
                         allDexPrices.get(entry.getKey()).add(entry.getValue());
                     }
                 }
             }
 
-            for (Map.Entry<Double, List<BestPriceResponse>> allPrices : allDexPrices.entrySet()) {
-                List<BestPriceResponse> sortedPrices = allPrices.getValue().stream().
-                        sorted(Comparator.comparingDouble(BestPriceResponse::getBestPrice)).collect(Collectors.toList());
+            for (Map.Entry<Double, List<DexOfferLevel>> allPrices : allDexPrices.entrySet()) {
+                List<DexOfferLevel> sortedPrices = allPrices.getValue().stream().
+                        sorted(Comparator.comparingDouble(DexOfferLevel::getPrice)).collect(Collectors.toList());
 
-                BestPriceResponse bestPriceResponse = ascSort ? sortedPrices.get(0) : sortedPrices.get(sortedPrices.size() - 1);
+                DexOfferLevel bestPriceResponse = ascSort ? sortedPrices.get(0) : sortedPrices.get(sortedPrices.size() - 1);
                 result.put(allPrices.getKey(), bestPriceResponse);
             }
         }
         return result;
     }
 
-    private void addAskPriceToCache(DexPair dexPair, BestPriceResponse bestPriceResponse, double amount) {
+    private void addAskPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
             askCache.putIfAbsent(dexPair.getPair(), new HashMap<>());
             askCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new HashMap<>());
@@ -109,7 +109,7 @@ public class CachedPriceService {
         }
     }
 
-    private void addBidPriceToCache(DexPair dexPair, BestPriceResponse bestPriceResponse, double amount) {
+    private void addBidPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
             bidCache.putIfAbsent(dexPair.getPair(), new HashMap<>());
             bidCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new HashMap<>());

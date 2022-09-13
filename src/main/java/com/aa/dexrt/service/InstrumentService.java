@@ -1,17 +1,16 @@
 package com.aa.dexrt.service;
 
 import com.aa.dexrt.configuration.ConfigurationConstants;
-import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.repository.InstrumentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,7 +34,7 @@ public class InstrumentService {
         return instruments;
     }
 
-    public List<Instrument> getInstrumentsExcludeCore() {
-        return instrumentsCache.values().stream().filter(instrument -> !instrument.isCorePair()).collect(Collectors.toList());
+    public List<Instrument> getInstruments() {
+        return new ArrayList<>(instrumentsCache.values());
     }
 }

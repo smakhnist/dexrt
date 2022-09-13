@@ -15,13 +15,11 @@ import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.api.IDexOfferLevel;
 import com.aa.dexrt.domain.ClientSubscription;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.CachedPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
-import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
@@ -80,8 +78,8 @@ public class RTFeedPublisher {
                         List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);
                         if (!CollectionUtils.isEmpty(clientSubscriptionList)) {
 
-                            Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
-                            Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestBidsForPair(pair);
+                            Map<Double, DexOfferLevel> bestAsks = cachedPriceService.getBestAsksForPair(pair);
+                            Map<Double, DexOfferLevel> bestBids = cachedPriceService.getBestBidsForPair(pair);
 
                             for (ClientSubscription subItem : clientSubscriptionList) {
                                 Map<Double, DexOfferLevel> bidDexOfferLevelList = new HashMap<>();
@@ -90,13 +88,13 @@ public class RTFeedPublisher {
 
                                 for (Double levelSize : levelsToObtainForKey) {
                                     if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
-                                        BestPriceResponse bestPriceResponse = bestBids.get(levelSize);
-                                        bidDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                        DexOfferLevel bestPriceResponse = bestBids.get(levelSize);
+                                        bidDexOfferLevelList.put(levelSize, bestPriceResponse);
                                     }
 
                                     if (!CollectionUtils.isEmpty(bestAsks) && bestAsks.get(levelSize) != null) {
-                                        BestPriceResponse bestPriceResponse = bestAsks.get(levelSize);
-                                        askDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                        DexOfferLevel bestPriceResponse = bestAsks.get(levelSize);
+                                        askDexOfferLevelList.put(levelSize, bestPriceResponse);
                                     }
                                 }
 

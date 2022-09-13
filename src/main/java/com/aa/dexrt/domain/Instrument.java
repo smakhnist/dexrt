@@ -20,8 +20,6 @@ public class Instrument {
     // for binance_exit
     private String binanceBaseCoinTokenId;
     private String binanceQuoteCoinTokenId; // quote currency {BTC, ETH, USDT, BUSD, BNB} token Id
-    
-    private boolean corePair;
 
     @JsonIgnore
     @Transient

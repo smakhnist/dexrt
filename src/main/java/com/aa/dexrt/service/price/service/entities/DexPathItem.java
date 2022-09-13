@@ -21,10 +21,9 @@ public class DexPathItem {
     String tokenFrom;
     String tokenTo;
     List<String> tokensPath;
-    DexInfo dex;
 
     @JsonIgnore
     public DexPathItem cloneWithTokensPath(List<String> tokensPath) {
-        return new DexPathItem(dexPair, tokenFrom, tokenTo, tokensPath, dex);
+        return new DexPathItem(dexPair, tokenFrom, tokenTo, tokensPath);
     }
 }
