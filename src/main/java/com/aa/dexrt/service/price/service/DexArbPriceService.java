@@ -76,7 +76,7 @@ public class DexArbPriceService {
     }
 
     private DexOfferLevel getPriceForBidAsk(DexOfferLevel ask, DexOfferLevel bid, double amount, double askAmount) {
-        double price = askAmount / bid.getPrice() / amount ;
+        double price = 1 / (askAmount / bid.getPrice() / amount);
 
         List<DexPathItem> path = new ArrayList<>();
         path.addAll(ask.getPath());
