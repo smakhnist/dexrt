@@ -59,11 +59,14 @@ public class DexArbPriceService {
         Map<Double, DexOfferLevel> singleDexBidLevels = cachedPriceService.getBestBidsForPair(pair);
         if (!CollectionUtils.isEmpty(singleDexBidLevels) && singleDexBidLevels.get(amount) != null) {
             // we look dex which best bid
-            DexOfferLevel singleDexBid = singleDexBidLevels.get(amount);
+            DexInfo bestBidDex = singleDexBidLevels.get(amount).getPath().get(0).getDexPair().getDex();
+            DexPair invertedDexPair = new DexPair(quote + base, bestBidDex);
+            // we request ask for inverted pair. We need exactly amount in base coin
+            DexOfferLevel singleDexBid = cachedPriceService.getAskPrice(invertedDexPair, quoteTokenId, tokenId, newAmount);
             levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
         }
 
-        DexOfferLevel multiDexBid = multiDexPriceService.getBestBid(quote, base, quoteTokenId, tokenId, newAmount);
+        DexOfferLevel multiDexBid = multiDexPriceService.getBestAsk(base, quote, tokenId, quoteTokenId, newAmount);
 
         if (multiDexBid != null) {
             levels.add(getPriceForBidAsk(ask, multiDexBid, amount, newAmount));
@@ -73,7 +76,7 @@ public class DexArbPriceService {
     }
 
     private DexOfferLevel getPriceForBidAsk(DexOfferLevel ask, DexOfferLevel bid, double amount, double askAmount) {
-        double price = 1 / (askAmount * bid.getPrice() / amount);
+        double price = 1 / (askAmount / bid.getPrice() / amount);
 
         List<DexPathItem> path = new ArrayList<>();
         path.addAll(ask.getPath());
