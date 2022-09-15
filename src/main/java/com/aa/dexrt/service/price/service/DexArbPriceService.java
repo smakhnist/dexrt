@@ -82,6 +82,6 @@ public class DexArbPriceService {
         path.addAll(ask.getPath());
         path.addAll(bid.getPath());
 
-        return new DexOfferLevel(amount, price, path);
+        return new DexOfferLevel(amount, price, path, 0, null);
     }
 }

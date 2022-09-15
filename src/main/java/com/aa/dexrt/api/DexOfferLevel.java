@@ -19,4 +19,6 @@ public class DexOfferLevel {
     private double amount;
     private double price;
     private List<DexPathItem> path;
+    long blockNumber;
+    List<Long> blockNumberPairs;
 }

@@ -425,7 +425,8 @@ public class BlockchainPriceService {
 
         List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
         DexPathItem dexPathItem = new DexPathItem(dexPair, tokenId, currencyTokenId, bestPathAsStr);
-        return new DexOfferLevel(amount, price, Collections.singletonList(dexPathItem));
+        List<Long> blocks = dexPairToPairs.get(dexPair).stream().map(pair -> pair.getUpdateBlockNumber().longValue()).collect(Collectors.toList());
+        return new DexOfferLevel(amount, price, Collections.singletonList(dexPathItem), lastBlockNumber, blocks);
     }
 
     public DexOfferLevel bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
@@ -461,7 +462,8 @@ public class BlockchainPriceService {
 
         List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
         DexPathItem dexPathItem = new DexPathItem(dexPair, currencyTokenId, tokenId, bestPathAsStr);
-        return new DexOfferLevel(amount, price, Collections.singletonList(dexPathItem));
+        List<Long> blocks = dexPairToPairs.get(dexPair).stream().map(pair -> pair.getUpdateBlockNumber().longValue()).collect(Collectors.toList());
+        return new DexOfferLevel(amount, price, Collections.singletonList(dexPathItem), lastBlockNumber, blocks);
     }
 
     private List<Pair> getPairsForPath(List<StringWHV> path, DexInfo dexInfo) {
