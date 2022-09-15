@@ -84,7 +84,7 @@ public class MultiDexPriceService {
         }
         Collections.reverse(bestPath);
 
-        return new DexOfferLevel(amount, bestBidPrice, bestPath, 0, null);
+        return new DexOfferLevel(amount, bestBidPrice, bestPath, 0);
     }
 
 
@@ -119,7 +119,7 @@ public class MultiDexPriceService {
             return null;
         }
 
-        return new DexOfferLevel(amount, bestAskPrice, bestPath, 0, null);
+        return new DexOfferLevel(amount, bestAskPrice, bestPath, 0);
     }
 
     private List<List<DexPathItem>> buildMultiDexPaths(String coinFrom, String tokenFrom, String coinTo, String tokenTo) {
