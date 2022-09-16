@@ -15,14 +15,15 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
 @AllArgsConstructor
 public class CachedPriceService {
 
-    private final Map<String, Map<String, Map<Double, DexOfferLevel>>> askCache = new HashMap<>(); // pair -> dex -> amount -> price
-    private final Map<String, Map<String, Map<Double, DexOfferLevel>>> bidCache = new HashMap<>();
+    private final Map<String, Map<String, Map<Double, DexOfferLevel>>> askCache = new ConcurrentHashMap<>(); // pair -> dex -> amount -> price
+    private final Map<String, Map<String, Map<Double, DexOfferLevel>>> bidCache = new ConcurrentHashMap<>();
 
     private final BlockchainPriceService blockchainPriceService;
     private final TokenInfoService tokenInfoService;
@@ -103,7 +104,7 @@ public class CachedPriceService {
 
     private void addAskPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
-            askCache.putIfAbsent(dexPair.getPair(), new HashMap<>());
+            askCache.putIfAbsent(dexPair.getPair(), new ConcurrentHashMap<>());
             askCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new HashMap<>());
             askCache.get(dexPair.getPair()).get(dexPair.getDex().name()).put(amount, bestPriceResponse);
         }
@@ -111,7 +112,7 @@ public class CachedPriceService {
 
     private void addBidPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
-            bidCache.putIfAbsent(dexPair.getPair(), new HashMap<>());
+            bidCache.putIfAbsent(dexPair.getPair(), new ConcurrentHashMap<>());
             bidCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new HashMap<>());
             bidCache.get(dexPair.getPair()).get(dexPair.getDex().name()).put(amount, bestPriceResponse);
         }
