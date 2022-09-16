@@ -105,7 +105,7 @@ public class CachedPriceService {
     private void addAskPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
             askCache.putIfAbsent(dexPair.getPair(), new ConcurrentHashMap<>());
-            askCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new HashMap<>());
+            askCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new ConcurrentHashMap<>());
             askCache.get(dexPair.getPair()).get(dexPair.getDex().name()).put(amount, bestPriceResponse);
         }
     }
@@ -113,7 +113,7 @@ public class CachedPriceService {
     private void addBidPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
             bidCache.putIfAbsent(dexPair.getPair(), new ConcurrentHashMap<>());
-            bidCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new HashMap<>());
+            bidCache.get(dexPair.getPair()).putIfAbsent(dexPair.getDex().name(), new ConcurrentHashMap<>());
             bidCache.get(dexPair.getPair()).get(dexPair.getDex().name()).put(amount, bestPriceResponse);
         }
     }
