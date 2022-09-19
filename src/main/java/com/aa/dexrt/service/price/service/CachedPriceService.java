@@ -102,6 +102,20 @@ public class CachedPriceService {
         return result;
     }
 
+
+    public void removePairFromCache(String pair, double amount) {
+        removePairFromCache(pair, amount, askCache);
+        removePairFromCache(pair, amount, bidCache);
+    }
+
+    private void removePairFromCache(String pair, double amount, Map<String, Map<String, Map<Double, DexOfferLevel>>> cache) {
+        if (cache.containsKey(pair)) {
+            for (Map.Entry<String, Map<Double, DexOfferLevel>> dexPricesEntry : cache.get(pair).entrySet()) {
+                dexPricesEntry.getValue().remove(amount);
+            }
+        }
+    }
+
     private void addAskPriceToCache(DexPair dexPair, DexOfferLevel bestPriceResponse, double amount) {
         if (bestPriceResponse != null) {
             askCache.putIfAbsent(dexPair.getPair(), new ConcurrentHashMap<>());

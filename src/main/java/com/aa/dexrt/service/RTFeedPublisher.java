@@ -37,7 +37,6 @@ import org.springframework.web.socket.WebSocketSession;
 @RequiredArgsConstructor
 public class RTFeedPublisher {
     private final BlockchainPriceService blockchainPriceService;
-    private final InstrumentService instrumentService;
     private final HealthMonitor healthMonitor;
     private final CachedPriceService cachedPriceService;
 
@@ -159,7 +158,23 @@ public class RTFeedPublisher {
             clientSubscriptions.removeIf(clientSubscription -> clientSubscription.getSession().getId().equals(session.getId()));
         }
 
-        sessionIdToSubscription.remove(session.getId());
+        ClientSubscription removedSubscription = sessionIdToSubscription.remove(session.getId());
+        for (Map.Entry<String, Set<Double>> subscriptionItem : removedSubscription.getAmounts().entrySet()) {
+            String pair = subscriptionItem.getKey();
+            for (Double amount : subscriptionItem.getValue()) {
+                // check is pair-amount not needed by other clients
+                boolean toRemove = true;
+                for (ClientSubscription clientSubscription : pairToSubscriptions.get(pair)) {
+                    if (clientSubscription.getAmounts().get(pair).contains(amount)) {
+                        toRemove = false;
+                        break;
+                    }
+                }
+                if (toRemove) {
+                    cachedPriceService.removePairFromCache(pair, amount);
+                }
+            }
+        }
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
