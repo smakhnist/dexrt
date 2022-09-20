@@ -15,13 +15,11 @@ import java.util.stream.Collectors;
 
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.api.DexOfferRT;
-import com.aa.dexrt.api.IDexOfferLevel;
 import com.aa.dexrt.domain.ClientSubscription;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.CachedPriceService;
 import com.aa.dexrt.service.price.service.IPriceUpdateListener;
-import com.aa.dexrt.service.price.service.entities.BestPriceResponse;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.util.RTServerUtil;
 import com.aa.dexrt.util.ThreadUtil;
@@ -39,7 +37,6 @@ import org.springframework.web.socket.WebSocketSession;
 @RequiredArgsConstructor
 public class RTFeedPublisher {
     private final BlockchainPriceService blockchainPriceService;
-    private final InstrumentService instrumentService;
     private final HealthMonitor healthMonitor;
     private final CachedPriceService cachedPriceService;
 
@@ -80,8 +77,8 @@ public class RTFeedPublisher {
                         List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);
                         if (!CollectionUtils.isEmpty(clientSubscriptionList)) {
 
-                            Map<Double, BestPriceResponse> bestAsks = cachedPriceService.getBestAsksForPair(pair);
-                            Map<Double, BestPriceResponse> bestBids = cachedPriceService.getBestBidsForPair(pair);
+                            Map<Double, DexOfferLevel> bestAsks = cachedPriceService.getBestAsksForPair(pair);
+                            Map<Double, DexOfferLevel> bestBids = cachedPriceService.getBestBidsForPair(pair);
 
                             for (ClientSubscription subItem : clientSubscriptionList) {
                                 Map<Double, DexOfferLevel> bidDexOfferLevelList = new HashMap<>();
@@ -90,13 +87,13 @@ public class RTFeedPublisher {
 
                                 for (Double levelSize : levelsToObtainForKey) {
                                     if (!CollectionUtils.isEmpty(bestBids) && bestBids.get(levelSize) != null) {
-                                        BestPriceResponse bestPriceResponse = bestBids.get(levelSize);
-                                        bidDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                        DexOfferLevel bestPriceResponse = bestBids.get(levelSize);
+                                        bidDexOfferLevelList.put(levelSize, bestPriceResponse);
                                     }
 
                                     if (!CollectionUtils.isEmpty(bestAsks) && bestAsks.get(levelSize) != null) {
-                                        BestPriceResponse bestPriceResponse = bestAsks.get(levelSize);
-                                        askDexOfferLevelList.put(levelSize, new DexOfferLevel(levelSize, bestPriceResponse.getBestPrice(), bestPriceResponse.getDex(), bestPriceResponse.getBestPath()));
+                                        DexOfferLevel bestPriceResponse = bestAsks.get(levelSize);
+                                        askDexOfferLevelList.put(levelSize, bestPriceResponse);
                                     }
                                 }
 
@@ -161,7 +158,23 @@ public class RTFeedPublisher {
             clientSubscriptions.removeIf(clientSubscription -> clientSubscription.getSession().getId().equals(session.getId()));
         }
 
-        sessionIdToSubscription.remove(session.getId());
+        ClientSubscription removedSubscription = sessionIdToSubscription.remove(session.getId());
+        for (Map.Entry<String, Set<Double>> subscriptionItem : removedSubscription.getAmounts().entrySet()) {
+            String pair = subscriptionItem.getKey();
+            for (Double amount : subscriptionItem.getValue()) {
+                // check is pair-amount not needed by other clients
+                boolean toRemove = true;
+                for (ClientSubscription clientSubscription : pairToSubscriptions.get(pair)) {
+                    if (clientSubscription.getAmounts().get(pair).contains(amount)) {
+                        toRemove = false;
+                        break;
+                    }
+                }
+                if (toRemove) {
+                    cachedPriceService.removePairFromCache(pair, amount);
+                }
+            }
+        }
     }
 
     public RTFeedPublisherStats getRTFeedPublisherStats() {
