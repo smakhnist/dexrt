@@ -21,8 +21,10 @@ import com.aa.dexrt.configuration.ConfigurationConstants;
 import com.aa.dexrt.domain.DexCommissions;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
+import com.aa.dexrt.domain.DexPairInfo;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.exception.BlockchainPriceServiceException;
+import com.aa.dexrt.repository.DexPairsInfoRepository;
 import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
@@ -109,13 +111,13 @@ public class BlockchainPriceService {
 
     private final InstrumentService instrumentService;
     private final TokenInfoService tokenInfoService;
+
+    private final DexPairsInfoRepository dexPairsInfoRepository;
     private final DexCommissionsAdjusterProvider dexCommissionsAdjusterProvider;
 
     private IPriceUpdateListener priceUpdateListener;
 
     private FactoryAbiProvider factoryAbiProvider;
-    private PairAbiProvider pairAbiProvider;
-
     private final Map<Long, Pair> pairHashCodeToPair = new HashMap<>();
     private final Map<String, Pair> pairTokenIdToPair = new HashMap<>();
     private final Map<DexPair, Set<Pair>> dexPairToPairs = new HashMap<>();
@@ -149,8 +151,6 @@ public class BlockchainPriceService {
         StaticGasProvider staticGasProvider = new StaticGasProvider(BigInteger.ZERO, BigInteger.ZERO);
 
         factoryAbiProvider = new FactoryAbiProvider(web3j, credentials, staticGasProvider);
-        pairAbiProvider = new PairAbiProvider(web3j, credentials, staticGasProvider);
-
         syncEventHash = EventEncoder.encode(PairAbi.SYNC_EVENT);
     }
 
@@ -182,6 +182,11 @@ public class BlockchainPriceService {
 
         List<String> addresses = new ArrayList<>();
 
+        List<DexPairInfo> dexPairInfos = dexPairsInfoRepository.findAll();
+        Map<String, DexPairInfo> dexPairInfosMap = dexPairInfos.stream().collect(Collectors.toMap(
+                DexPairInfo::getTokenId,
+                dexPairtokenId -> dexPairtokenId));
+
         for (Instrument instrument : instrumentsList) {
             for (DexInfo dexInfo : DexInfo.values()) {
                 String factoryId = dexInfo.getFactoryContractTokenId();
@@ -201,31 +206,46 @@ public class BlockchainPriceService {
 
                         if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
                             try {
-                                String pairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom.getS(), tokenTo.getS()).send();
-                                // if pair exists
-                                if (!pairTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
-                                    PairAbi pairAbi = pairAbiProvider.get(pairTokenId);
-                                    // Need to know the order of coins in this pair
-                                    String token0 = pairAbi.token0().send();
-                                    String token1 = pairAbi.token1().send();
+                                String pairTokenId = BlockchainPriceServiceUtils.pairFor(tokenFrom.getS(), tokenTo.getS(), dexInfo).toLowerCase();
+                                DexPairInfo dexPairInfo = dexPairInfosMap.get(pairTokenId);
+                                if (dexPairInfo != null && !dexPairInfo.isExists()) {
+                                    continue;
+                                } else if (dexPairInfo == null) {
+                                    // check is this pair exists
+                                    String blockchainPairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom.getS(), tokenTo.getS()).send();
+                                    List<String> sortedTokens = BlockchainPriceServiceUtils.sortTokens(tokenFrom.getS(), tokenTo.getS());
+                                    dexPairInfo = new DexPairInfo();
+                                    dexPairInfo.setTokenId(pairTokenId);
+                                    dexPairInfo.setToken0(sortedTokens.get(0));
+                                    dexPairInfo.setToken1(sortedTokens.get(1));
+                                    dexPairInfosMap.put(pairTokenId, dexPairInfo);
 
-                                    Pair pair = new Pair(dexInfo.name(), token0, token1);
-
-                                    pairHashCodeToPair.put(pairHashCode1, pair);
-                                    pairHashCodeToPair.put(pairHashCode2, pair);
-
-                                    pairTokenIdToPair.put(pairTokenId, pair);
-
-                                    dexPairToPairs.get(dexPair).add(pair);
-
-                                    DexCommissions dexCommissions = dexCommissionsAdjusterProvider.getCommissionsCalculator(dexInfo).adjustDexCommissions(dexInfo.getDexInfoDefaultCommissions(), pairTokenId);
-
-                                    pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
-                                    pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
-                                    pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
-
-                                    addresses.add(pairTokenId);
+                                    if (blockchainPairTokenId.equalsIgnoreCase(pairTokenId)) {
+                                        dexPairInfo.setExists(true);
+                                        dexPairsInfoRepository.save(dexPairInfo);
+                                    } else {
+                                        dexPairInfo.setExists(false);
+                                        dexPairsInfoRepository.save(dexPairInfo);
+                                        continue;
+                                    }
                                 }
+
+                                Pair pair = new Pair(dexInfo.name(), dexPairInfo.getToken0(), dexPairInfo.getToken1());
+
+                                pairHashCodeToPair.put(pairHashCode1, pair);
+                                pairHashCodeToPair.put(pairHashCode2, pair);
+
+                                pairTokenIdToPair.put(pairTokenId, pair);
+
+                                dexPairToPairs.get(dexPair).add(pair);
+
+                                DexCommissions dexCommissions = dexCommissionsAdjusterProvider.getCommissionsCalculator(dexInfo).adjustDexCommissions(dexInfo.getDexInfoDefaultCommissions(), pairTokenId);
+
+                                pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
+                                pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
+                                pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
+
+                                addresses.add(pairTokenId);
                             } catch (Exception e) {
                                 throw new BlockchainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
                             }
