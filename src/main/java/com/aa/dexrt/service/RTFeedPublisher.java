@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.api.DexOfferRT;
 import com.aa.dexrt.domain.ClientSubscription;
+import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.service.price.service.BlockchainPriceService;
 import com.aa.dexrt.service.price.service.CachedPriceService;
@@ -41,6 +42,7 @@ public class RTFeedPublisher {
     private final CachedPriceService cachedPriceService;
 
     private final Map<String, List<ClientSubscription>> pairToSubscriptions = new ConcurrentHashMap<>();
+    private final Map<String, Set<Double>> pairToAmounts = new HashMap<>();
     private final Map<String, ClientSubscription> sessionIdToSubscription = new ConcurrentHashMap<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean();
@@ -52,28 +54,18 @@ public class RTFeedPublisher {
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
 
                 @Override
-                public void onUpdate(DexPair dexPair) {
-                    processInstrument(dexPair);
-                }
-
-                private void processInstrument(DexPair dexPair) {
-                    List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.getOrDefault(dexPair.getPair(), Collections.emptyList());
-
-                    Set<Double> levelsToObtainForKey = new HashSet<>();
-                    for (ClientSubscription clientSubscription : clientSubscriptionList){
-                        levelsToObtainForKey.addAll(clientSubscription.getAmounts().get(dexPair.getPair()));
+                public void onUpdate(long blockNumber) {
+                    for (Map.Entry<String, Set<Double>> entry : pairToAmounts.entrySet()) {
+                        for (Double levelSize : entry.getValue()) {
+                            for (DexInfo  dexInfo: DexInfo.values()) {
+                                DexPair dexPair = new DexPair(entry.getKey(), dexInfo);
+                                PriceResponse priceResponse = blockchainPriceService.getPrice(dexPair, levelSize);
+                                cachedPriceService.addPriceToCache(dexPair, priceResponse);
+                            }
+                        }
                     }
 
-                    for (Double levelSize : levelsToObtainForKey) {
-                        PriceResponse priceResponse = blockchainPriceService.getPrice(dexPair, levelSize);
-                        cachedPriceService.addPriceToCache(dexPair, priceResponse);
-                    }
-                }
-
-                @Override
-                public void onUpdateCompleted(List<DexPair> updated, long blockNumber) {
-                    Set<String> updatedPairs = updated.stream().map(DexPair::getPair).collect(Collectors.toSet());
-                    for (String pair : updatedPairs) {
+                    for (String pair : pairToAmounts.keySet()) {
                         List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);
                         if (!CollectionUtils.isEmpty(clientSubscriptionList)) {
 
@@ -109,6 +101,9 @@ public class RTFeedPublisher {
 
                         }
                     }
+
+
+
                 }
             });
 
@@ -143,6 +138,9 @@ public class RTFeedPublisher {
             for (Map.Entry<String, Set<Double>> entry : clientSubscription.getAmounts().entrySet()) {
                 pairToSubscriptions.putIfAbsent(entry.getKey(), new ArrayList<>());
                 pairToSubscriptions.get(entry.getKey()).add(clientSubscription);
+
+                pairToAmounts.putIfAbsent(entry.getKey(), new HashSet<>());
+                pairToAmounts.get(entry.getKey()).addAll(entry.getValue());
             }
         } else {
             try {
@@ -172,6 +170,7 @@ public class RTFeedPublisher {
                 }
                 if (toRemove) {
                     cachedPriceService.removePairFromCache(pair, amount);
+                    pairToAmounts.get(pair).remove(amount);
                 }
             }
         }

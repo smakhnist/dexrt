@@ -3,6 +3,7 @@ package com.aa.dexrt.service.price.service.entities;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jnr.ffi.annotations.In;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,9 +22,10 @@ public class DexPathItem {
     String tokenFrom;
     String tokenTo;
     List<String> tokensPath;
+    List<Integer> fees;
 
     @JsonIgnore
     public DexPathItem cloneWithTokensPath(List<String> tokensPath) {
-        return new DexPathItem(dexPair, tokenFrom, tokenTo, tokensPath);
+        return new DexPathItem(dexPair, tokenFrom, tokenTo, tokensPath, fees);
     }
 }

@@ -1,0 +1,42 @@
+package com.aa.dexrt.service.price.service;
+
+
+import com.aa.dexrt.domain.DexInfo;
+import com.aa.dexrt.domain.DexPair;
+import com.aa.dexrt.junit.OnSpringBootTest;
+import com.aa.dexrt.service.price.service.entities.PriceResponse;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.web.WebAppConfiguration;
+
+
+
+@Disabled
+@WebAppConfiguration
+public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest {
+
+    class PriceFeedListener implements IPriceUpdateListener {
+
+        @Override
+        public void onUpdate(long blockNumber) {
+            System.out.println(String.format("block: %s", blockNumber));
+        }
+    }
+
+    @Autowired
+    BlockchainPriceService blockchainPriceService;
+
+
+    @Test
+    @Disabled
+    public void testPrice() {
+        blockchainPriceService.start();
+        PriceFeedListener priceFeedListener = new PriceFeedListener();
+        blockchainPriceService.addPriceUpdateListener(priceFeedListener);
+        PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("ETHBUSD", DexInfo.PANCAKESWAP), 1);
+
+        System.out.println(priceResponse);
+
+    }
+}

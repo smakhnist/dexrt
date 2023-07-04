@@ -1,71 +1,63 @@
 package com.aa.dexrt.service.price.service;
 
+import com.aa.dexrt.api.DexOfferLevel;
+import com.aa.dexrt.configuration.ConfigurationConstants;
+import com.aa.dexrt.domain.DexCommissions;
+import com.aa.dexrt.domain.DexInfo;
+import com.aa.dexrt.domain.DexPair;
+import com.aa.dexrt.domain.Instrument;
+import com.aa.dexrt.exception.BlockchainPriceServiceException;
+import com.aa.dexrt.exception.BlockchainPriceServicePoolNotExistsException;
+import com.aa.dexrt.repository.PoolsRepository;
+import com.aa.dexrt.service.HealthMonitor;
+import com.aa.dexrt.service.InstrumentService;
+import com.aa.dexrt.service.TokenInfoService;
+import com.aa.dexrt.service.blockchain.BlockchainUtils;
+import com.aa.dexrt.service.blockchain.abi.QuoterV2Abi;
+import com.aa.dexrt.service.blockchain.abi.providers.DexFactoryAbiProvider;
+import com.aa.dexrt.service.price.service.entities.DexPathItem;
+import com.aa.dexrt.service.price.service.entities.Pool;
+import com.aa.dexrt.service.price.service.entities.PriceResponse;
+import com.aa.dexrt.service.price.service.entities.QuoterPriceMulticallRequest;
+import com.aa.dexrt.util.Tuple;
+import com.google.common.collect.Lists;
+import io.reactivex.Flowable;
+import io.reactivex.disposables.Disposable;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.util.encoders.Hex;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.web3j.abi.FunctionEncoder;
+import org.web3j.abi.FunctionReturnDecoder;
+import org.web3j.abi.TypeReference;
+import org.web3j.abi.datatypes.Address;
+import org.web3j.abi.datatypes.DynamicArray;
+import org.web3j.abi.datatypes.DynamicBytes;
+import org.web3j.abi.datatypes.DynamicStruct;
+import org.web3j.abi.datatypes.Function;
+import org.web3j.abi.datatypes.generated.Uint256;
+import org.web3j.crypto.Credentials;
+import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.DefaultBlockParameterName;
+import org.web3j.protocol.core.methods.response.EthBlock;
+import org.web3j.protocol.core.methods.response.EthSyncing;
+import org.web3j.tx.ClientTransactionManager;
+import org.web3j.tx.TransactionManager;
+import org.web3j.tx.gas.StaticGasProvider;
+import org.web3j.utils.Numeric;
+
+import javax.annotation.PostConstruct;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.stream.Collectors;
-import javax.annotation.PostConstruct;
-
-import com.aa.dexrt.api.DexOfferLevel;
-import com.aa.dexrt.configuration.ConfigurationConstants;
-import com.aa.dexrt.domain.DexCommissions;
-import com.aa.dexrt.domain.DexInfo;
-import com.aa.dexrt.domain.DexPair;
-import com.aa.dexrt.domain.DexPairInfo;
-import com.aa.dexrt.domain.Instrument;
-import com.aa.dexrt.exception.BlockchainPriceServiceException;
-import com.aa.dexrt.repository.DexPairsInfoRepository;
-import com.aa.dexrt.service.InstrumentService;
-import com.aa.dexrt.service.TokenInfoService;
-import com.aa.dexrt.service.blockchain.BlockchainUtils;
-import com.aa.dexrt.service.blockchain.abi.PairAbi;
-import com.aa.dexrt.service.blockchain.abi.providers.FactoryAbiProvider;
-import com.aa.dexrt.service.blockchain.abi.providers.PairAbiProvider;
-import com.aa.dexrt.service.commissions.DexCommissionsAdjusterProvider;
-import com.aa.dexrt.service.price.service.entities.DexPathItem;
-import com.aa.dexrt.service.price.service.entities.Pair;
-import com.aa.dexrt.service.price.service.entities.PriceResponse;
-import com.aa.dexrt.service.price.service.entities.Reserves;
-import com.aa.dexrt.service.price.service.web3j.CustomLogFilter;
-import com.aa.dexrt.util.StopWatch2;
-import com.aa.dexrt.util.StringWHV;
-import com.aa.dexrt.util.ThreadUtil;
-import com.aa.dexrt.util.Tuple;
-import com.aa.dexrt.service.HealthMonitor;
-import com.aa.ira.common.ntp.NtpDateProvider;
-import com.google.common.collect.Lists;
-import io.reactivex.BackpressureStrategy;
-import io.reactivex.Flowable;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-import org.web3j.abi.EventEncoder;
-import org.web3j.abi.EventValues;
-import org.web3j.crypto.Credentials;
-import org.web3j.crypto.Keys;
-import org.web3j.protocol.Web3j;
-import org.web3j.protocol.core.DefaultBlockParameter;
-import org.web3j.protocol.core.DefaultBlockParameterName;
-import org.web3j.protocol.core.filters.LogFilter;
-import org.web3j.protocol.core.methods.request.EthFilter;
-import org.web3j.protocol.core.methods.response.EthBlock;
-import org.web3j.protocol.core.methods.response.EthSyncing;
-import org.web3j.protocol.core.methods.response.Log;
-import org.web3j.tx.Contract;
-import org.web3j.tx.gas.StaticGasProvider;
-import org.web3j.utils.Async;
-import org.web3j.utils.Numeric;
 
 @Service
 @RequiredArgsConstructor
@@ -73,9 +65,8 @@ import org.web3j.utils.Numeric;
 public class BlockchainPriceService {
 
     private final static int MAX_LEN_ROUTE = 1;
-
-    private final static int MAX_UNSYNCED_BLOCKS = 0;
-
+    private final static String MULTICALL_BSC_ADDRESS = "0x0dac71019adf1777ae19e813d11124158b1caab4";
+    private final static int MULTICALL_MAX_CALL_PER_REQUEST = 1000;
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
@@ -97,310 +88,135 @@ public class BlockchainPriceService {
     @Value("${blockchain.price.poll.interval}")
     private long POLL_INTERVAL;
 
-    @Value("${blockchain.price.block.from:}")
-    private Long PRICE_BLOCK_FROM;
-
-    @Value("${blockchain.price.block.to:}")
-    private Long PRICE_BLOCK_TO;
-
     @Value("${get.time.from.latest.block:false}")
     private boolean TIME_FROM_LATEST_BLOCK;
-
-    @Value("${binarb.dex.price.executor.pool.size:2}")
-    private int DEX_PRICE_EXECUTOR_POOL_SIZE;
-
     private final InstrumentService instrumentService;
     private final TokenInfoService tokenInfoService;
+    private DexFactoryAbiProvider factoryAbiProvider;
+    private TransactionManager transactionManager;
+    private final Map<Tuple<String, String>, List<List<String>>> pathCache = new ConcurrentHashMap<>();
 
-    private final DexPairsInfoRepository dexPairsInfoRepository;
-    private final DexCommissionsAdjusterProvider dexCommissionsAdjusterProvider;
-
-    private IPriceUpdateListener priceUpdateListener;
-
-    private FactoryAbiProvider factoryAbiProvider;
-    private final Map<Long, Pair> pairHashCodeToPair = new HashMap<>();
-    private final Map<String, Pair> pairTokenIdToPair = new HashMap<>();
-    private final Map<DexPair, Set<Pair>> dexPairToPairs = new HashMap<>();
-    private final Set<DexPair> notSupportedInstruments = new HashSet<>();
-    private final Map<Long, DexCommissions> pairHashCodeToCommissions = new HashMap<>();
-    private final Map<String, DexCommissions> pairIdToCommissions = new HashMap<>();
-
-    private final Set<DexPair> instrumentsUpdated = new HashSet<>();
-
-    private ThreadPoolExecutor executorService;
-
-    private String syncEventHash;
-
-    private long lastUpdateTime;
-
-    private long lastBlockNumber;
-
-    private LogFilter filter;
-
+    private final Map<Long, Pool> poolHashCodeToPool = new HashMap<>();
     private List<List<String>> generatedPathVariants;
-    private final Map<Tuple<String, String>, List<List<StringWHV>>> pathCache = new ConcurrentHashMap<>();
+    private final PoolsRepository poolsRepository;
+    private IPriceUpdateListener priceUpdateListener = null;
+    private long lastBlockNumber = 0;
+
+    private Disposable disposable;
+
+
 
     @PostConstruct
     private void postConstruct() {
         web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
-        executorService = ThreadUtil.newFixedThreadPoolExposed(DEX_PRICE_EXECUTOR_POOL_SIZE);
         generatedPathVariants = BlockchainPriceServiceUtils.generatePaths(ConfigurationConstants.PRICE_ROUTE_COINS, MAX_LEN_ROUTE);
-
         Credentials credentials = Credentials.create(WALLET_PRIVATE_KEY);
-        // for getting price we don't need gas
+        transactionManager = new ClientTransactionManager(web3j, credentials.getAddress());
+
         StaticGasProvider staticGasProvider = new StaticGasProvider(BigInteger.ZERO, BigInteger.ZERO);
 
-        factoryAbiProvider = new FactoryAbiProvider(web3j, credentials, staticGasProvider);
-        syncEventHash = EventEncoder.encode(PairAbi.SYNC_EVENT);
+        factoryAbiProvider = new DexFactoryAbiProvider(web3j, credentials, staticGasProvider);
     }
 
     public void stop() throws IOException {
-        filter.cancel();
-        pairHashCodeToPair.clear();
-        pairTokenIdToPair.clear();
-        dexPairToPairs.clear();
-        notSupportedInstruments.clear();
+        disposable.dispose();
         pathCache.clear();
+        poolHashCodeToPool.clear();
+        priceUpdateListener = null;
     }
 
     public void start() {
         List<Instrument> instrumentsList = instrumentService.loadInstruments();
-        int count = 0;
-        DefaultBlockParameter blockFrom;
-        DefaultBlockParameter blockTo;
 
-        // for prod it must be latest blocks
-
-        if (PRICE_BLOCK_FROM != null && PRICE_BLOCK_TO != null) {
-            log.warn("filter run from {} block to {}", PRICE_BLOCK_FROM, PRICE_BLOCK_TO);
-            blockFrom = DefaultBlockParameter.valueOf(BigInteger.valueOf(PRICE_BLOCK_FROM));
-            blockTo = DefaultBlockParameter.valueOf(BigInteger.valueOf(PRICE_BLOCK_TO));
-        } else {
-            blockFrom = DefaultBlockParameterName.LATEST;
-            blockTo = DefaultBlockParameterName.LATEST;
+        List<Pool> pools = poolsRepository.findAll();
+        for (Pool p : pools) {
+            poolHashCodeToPool.put(p.getHash1(), p);
+            poolHashCodeToPool.put(p.getHash2(), p);
         }
-
-        List<String> addresses = new ArrayList<>();
-
-        List<DexPairInfo> dexPairInfos = dexPairsInfoRepository.findAll();
-        Map<String, DexPairInfo> dexPairInfosMap = dexPairInfos.stream().collect(Collectors.toMap(
-                DexPairInfo::getTokenId,
-                dexPairtokenId -> dexPairtokenId));
 
         for (Instrument instrument : instrumentsList) {
             for (DexInfo dexInfo : DexInfo.values()) {
-                String factoryId = dexInfo.getFactoryContractTokenId();
 
-                List<List<StringWHV>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
-                DexPair dexPair = new DexPair(instrument.getPair(), dexInfo);
-                dexPairToPairs.put(dexPair, new HashSet<>());
+                List<List<String>> paths = buildPaths(instrument.getQuoteCurrencyTokenId(), instrument.getPrimaryDexTokenId());
 
-                for (List<StringWHV> path : paths) {
+                for (List<String> path : paths) {
                     for (int i = 0; i < path.size() - 1; i++) {
-
-                        StringWHV tokenFrom = path.get(i);
-                        StringWHV tokenTo = path.get(i + 1);
-
-                        long pairHashCode1 = Pair.buildPairHashCode(dexInfo.name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
-                        long pairHashCode2 = Pair.buildPairHashCode(dexInfo.name(), tokenTo.getLowerHash(), tokenFrom.getLowerHash());
-
-                        if (!pairHashCodeToPair.containsKey(pairHashCode1) || !pairHashCodeToPair.containsKey(pairHashCode2)) {
-                            try {
-                                String pairTokenId = BlockchainPriceServiceUtils.pairFor(tokenFrom.getS(), tokenTo.getS(), dexInfo).toLowerCase();
-                                DexPairInfo dexPairInfo = dexPairInfosMap.get(pairTokenId);
-                                if (dexPairInfo != null && !dexPairInfo.isExists()) {
-                                    continue;
-                                } else if (dexPairInfo == null) {
-                                    // check is this pair exists
-                                    String blockchainPairTokenId = factoryAbiProvider.get(factoryId).getPair(tokenFrom.getS(), tokenTo.getS()).send();
-                                    List<String> sortedTokens = BlockchainPriceServiceUtils.sortTokens(tokenFrom.getS(), tokenTo.getS());
-                                    dexPairInfo = new DexPairInfo();
-                                    dexPairInfo.setTokenId(pairTokenId);
-                                    dexPairInfo.setToken0(sortedTokens.get(0));
-                                    dexPairInfo.setToken1(sortedTokens.get(1));
-                                    dexPairInfosMap.put(pairTokenId, dexPairInfo);
-
-                                    if (blockchainPairTokenId.equalsIgnoreCase(pairTokenId)) {
-                                        dexPairInfo.setExists(true);
-                                        dexPairsInfoRepository.save(dexPairInfo);
-                                    } else {
-                                        dexPairInfo.setExists(false);
-                                        dexPairsInfoRepository.save(dexPairInfo);
-                                        continue;
-                                    }
+                        for (int fee : dexInfo.getAvailableFees()) {
+                            String tokenFrom = path.get(i);
+                            String tokenTo = path.get(i + 1);
+                            long poolHashCode1 = Pool.buildPoolHashCode(dexInfo.name(), tokenFrom, tokenTo, fee);
+                            long poolHashCode2 = Pool.buildPoolHashCode(dexInfo.name(), tokenTo, tokenFrom, fee);
+                            if (!poolHashCodeToPool.containsKey(poolHashCode1) || !poolHashCodeToPool.containsKey(poolHashCode2)) {
+                                try {
+                                    System.out.println("remote get");
+                                    String poolTokenId = factoryAbiProvider.get(dexInfo.getFactoryTokenId()).getPool(tokenFrom, tokenTo, BigInteger.valueOf(fee)).send();
+                                    boolean exists = !poolTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000");
+                                    Pool pool = new Pool(dexInfo.name(), tokenFrom, tokenTo, poolTokenId, fee, exists);
+                                    poolHashCodeToPool.put(pool.getHash1(), pool);
+                                    poolHashCodeToPool.put(pool.getHash2(), pool);
+                                    poolsRepository.save(pool);
+                                }catch (Exception e) {
+                                    throw new BlockchainPriceServiceException(String.format("Failed to get pool info %s", instrument.getPair()), e);
                                 }
-
-                                Pair pair = new Pair(dexInfo.name(), dexPairInfo.getToken0(), dexPairInfo.getToken1());
-
-                                pairHashCodeToPair.put(pairHashCode1, pair);
-                                pairHashCodeToPair.put(pairHashCode2, pair);
-
-                                pairTokenIdToPair.put(pairTokenId, pair);
-
-                                dexPairToPairs.get(dexPair).add(pair);
-
-                                DexCommissions dexCommissions = dexCommissionsAdjusterProvider.getCommissionsCalculator(dexInfo).adjustDexCommissions(dexInfo.getDexInfoDefaultCommissions(), pairTokenId);
-
-                                pairHashCodeToCommissions.put(pairHashCode1, dexCommissions);
-                                pairHashCodeToCommissions.put(pairHashCode2, dexCommissions);
-                                pairIdToCommissions.put(Keys.toChecksumAddress(pairTokenId), dexCommissions);
-
-                                addresses.add(pairTokenId);
-                            } catch (Exception e) {
-                                throw new BlockchainPriceServiceException(String.format("Failed to get pair info %s", instrument.getPair()), e);
                             }
-                        } else {
-                            dexPairToPairs.get(dexPair).add(pairHashCodeToPair.get(pairHashCode1));
+
                         }
+
                     }
                 }
 
-                if (!isHavePairsForInstrument(dexPair, paths)) {
-                    notSupportedInstruments.add(dexPair);
-                }
+
             }
-            count++;
-            log.info("Got addresses for {} of {} instruments", count, instrumentsList.size());
         }
 
-        if (!addresses.isEmpty()) {
-            EthFilter ethFilter = new EthFilter(blockFrom, blockTo, addresses).addSingleTopic(EventEncoder.encode(PairAbi.SYNC_EVENT));
+        Flowable<EthBlock> flowable = web3j.blockFlowable(false);
+        disposable = flowable.subscribe(this::onBlock);
 
-            Flowable<Log> flowable = Flowable.create(
-                    subscriber -> {
-                        filter = new CustomLogFilter(web3j, subscriber::onNext, ethFilter, this::onProcessed);
-                        filter.run(Async.defaultExecutorService(), POLL_INTERVAL);
-                    },
-                    BackpressureStrategy.BUFFER);
 
-            flowable.subscribe(this::onLog);
+        log.info("Started");
+    }
 
-            log.info("Service started. Filter created with {} addresses. {} instruments marked as unsupported", addresses.size(), notSupportedInstruments.size());
+
+    private void onBlock(EthBlock ethBlock) {
+        long newBlock = ethBlock.getBlock().getNumber().longValue();
+        if (newBlock > lastBlockNumber) {
+            lastBlockNumber = newBlock;
+            if (priceUpdateListener != null) {
+                priceUpdateListener.onUpdate(lastBlockNumber);
+            }
+
         }
     }
 
-    private boolean isHavePairsForInstrument(DexPair dexPair, List<List<StringWHV>> paths) {
-        // Checking that at least one path is available for instrument
-        for (List<StringWHV> path : paths) {
-            boolean pathExists = false;
-            for (int i = 0; i < path.size() - 1; i++) {
-                StringWHV tokenFrom = path.get(i);
-                StringWHV tokenTo = path.get(i + 1);
-                long pairIdHashCode = Pair.buildPairHashCode(dexPair.getDex().name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
-                Pair pair = pairHashCodeToPair.get(pairIdHashCode);
-                if (!dexPairToPairs.get(dexPair).contains(pair)) {
-                    pathExists = false;
-                    break;
-                } else {
-                    pathExists = true;
-                }
-            }
-
-            if (pathExists) {
-                return true;
-            }
-        }
-        return false;
+    public Map<DexPair, Map<Double, List<PriceResponse>>> getPrices(Map<DexPair, List<Double>> pairsToDouble) {
+        // TODO
+        return null;
     }
-
-    private void onProcessed() {
-        if (priceUpdateListener != null && (!CHECK_IS_ALIVE || isAlive())) {
-            List<List<DexPair>> chunks;
-            List<DexPair> allUpdated = new ArrayList<>(instrumentsUpdated);
-            synchronized (instrumentsUpdated) {
-                List<DexPair> listCopy = new ArrayList<>(instrumentsUpdated); // yes it's important to make copy
-                int partitionSize = Math.max(listCopy.size() / (DEX_PRICE_EXECUTOR_POOL_SIZE - 1), 1);
-                chunks = Lists.partition(listCopy, partitionSize);
-                instrumentsUpdated.clear();
-            }
-
-            updatePrices(chunks, allUpdated);
-        }
-    }
-
-    private void updatePrices(List<List<DexPair>> chunks, List<DexPair> allUpdated) {
-        CountDownLatch countDownLatch = new CountDownLatch(chunks.size());
-        StopWatch2 cacheTimeStopWatch = new StopWatch2();
-        for (List<DexPair> chunk : chunks) {
-            executorService.submit(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        chunk.forEach(instrumentKey -> priceUpdateListener.onUpdate(instrumentKey));
-                    } catch (Throwable e) {
-                        log.error("Error onProcessed():", e);
-                    } finally {
-                        countDownLatch.countDown();
-                    }
-                }
-            });
-        }
-        try {
-            countDownLatch.await();
-            priceUpdateListener.onUpdateCompleted(allUpdated, lastBlockNumber);
-            healthMonitor.getDexQuotesCallTotalTime().add(cacheTimeStopWatch.stop());
-        } catch (InterruptedException e) {
-            log.error("Interrupted exception: ", e);
-        }
-    }
-
-    private void onLog(Log eventLog) {
-        try {
-            String eventHash = eventLog.getTopics().get(0);
-            if (eventHash.equals(syncEventHash)) {
-                Pair pair = pairTokenIdToPair.get(eventLog.getAddress());
-                EventValues eventValues = Contract.staticExtractEventParameters(PairAbi.SYNC_EVENT, eventLog);
-                BigInteger reserve0 = (BigInteger) eventValues.getNonIndexedValues().get(0).getValue();
-                BigInteger reserve1 = (BigInteger) eventValues.getNonIndexedValues().get(1).getValue();
-                onSync(pair, reserve0, reserve1, eventLog.getBlockNumber());
-            }
-            if (TIME_FROM_LATEST_BLOCK) {
-                // for debug
-                EthBlock ethBlock = web3j.ethGetBlockByHash(eventLog.getBlockHash(), false).send();
-                long timestamp = ethBlock.getBlock().getTimestamp().longValue();
-                lastUpdateTime = timestamp * 1000;
-            } else {
-                lastUpdateTime = NtpDateProvider.getAsLong();
-            }
-            lastBlockNumber = eventLog.getBlockNumber().longValueExact();
-            healthMonitor.getLastDexPriceServiceUpdateTime().set(lastUpdateTime);
-        } catch (Exception e) {
-            log.error("Failed process log", e);
-        }
-    }
-
-    private void onSync(Pair pair, BigInteger reserve0, BigInteger reserve1, BigInteger blockNumber) {
-        pair.getReserves().setReserve0(reserve0);
-        pair.getReserves().setReserve1(reserve1);
-        pair.setUpdateBlockNumber(blockNumber);
-        for (Map.Entry<DexPair, Set<Pair>> entry : dexPairToPairs.entrySet()) {
-            if (entry.getValue().contains(pair)) {
-                synchronized (instrumentsUpdated) {
-                    instrumentsUpdated.add(entry.getKey());
-                }
-            }
-        }
-    }
-
 
     public PriceResponse getPrice(DexPair dexPair, double amount) {
-        if (!notSupportedInstruments.contains(dexPair)) {
-            Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
-            int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
-            BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
+        Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
+        int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
+        BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
 
-            DexOfferLevel bestAskPriceResponse = bestAskPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+        List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+        List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
 
-            DexOfferLevel bestBidPriceResponse = bestBidPrice(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+        List<QuoterPriceMulticallRequest> allRequests = new ArrayList<>();
 
-            return PriceResponse.builder()
-                    .bidPrice(bestBidPriceResponse)
-                    .askPrice(bestAskPriceResponse)
-                    .amount(amount)
-                    .build();
-        } else {
-            return null;
-        }
+        allRequests.addAll(askRequests);
+        allRequests.addAll(bidRequests);
+
+        Map<QuoterPriceMulticallRequest, BigInteger> allResponses = sendPricesMulticall(allRequests);
+
+        DexOfferLevel bestAskPriceResponse = decodeMultiCallAskResponse(askRequests, allResponses);
+
+        DexOfferLevel bestBidPriceResponse = decodeMultiCallAskResponse(bidRequests, allResponses);
+
+        return PriceResponse.builder()
+                .bidPrice(bestBidPriceResponse)
+                .askPrice(bestAskPriceResponse)
+                .amount(amount)
+                .build();
     }
 
     public void addPriceUpdateListener(IPriceUpdateListener priceUpdateListener) {
@@ -408,110 +224,236 @@ public class BlockchainPriceService {
     }
 
     public Map<String, DexCommissions> getCommissionsMap() {
-        return pairIdToCommissions;
+        return null;
     }
 
-    public DexOfferLevel bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
+    private List<QuoterPriceMulticallRequest> createBidRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
+        List<List<String>> bidPaths = buildPaths(currencyTokenId, tokenId);
 
-        List<List<StringWHV>> bidPaths = buildPaths(tokenId, currencyTokenId);
+        List<QuoterPriceMulticallRequest> requests = new ArrayList<>();
 
+        for (List<String> path : bidPaths) {
+            int feesLen = path.size() - 1;
+            List<List<Integer>> feesCombinations = new ArrayList<>();
+            BlockchainPriceServiceUtils.combinations(feesLen, feesLen, dexPair.getDex().getAvailableFees(), feesCombinations);
+            for (List<Integer> fees : feesCombinations) {
+                QuoterPriceMulticallRequest quoterPriceMulticallRequest = QuoterPriceMulticallRequest.builder()
+                        .funcName(QuoterV2Abi.FUNC_QUOTEEXACTOUTPUT)
+                        .dexPair(dexPair)
+                        .fees(fees)
+                        .amountWei(amountWei)
+                        .amount(amount)
+                        .path(path)
+                        .decimalsTo(decimalsTo)
+                        .tokenId(tokenId)
+                        .currencyTokenId(currencyTokenId)
+                        .build();
+                requests.add(quoterPriceMulticallRequest);
+            }
+        }
+        return requests;
+    }
+
+    private List<QuoterPriceMulticallRequest> createAskRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
+        int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
+        List<List<String>> bidPaths = buildPaths(currencyTokenId, tokenId);
+
+        List<QuoterPriceMulticallRequest> requests = new ArrayList<>();
+
+        for (List<String> path : bidPaths) {
+            int feesLen = path.size() - 1;
+            List<List<Integer>> feesCombinations = new ArrayList<>();
+            BlockchainPriceServiceUtils.combinations(feesLen, feesLen, dexPair.getDex().getAvailableFees(), feesCombinations);
+            for (List<Integer> fees : feesCombinations) {
+                QuoterPriceMulticallRequest quoterPriceMulticallRequest = QuoterPriceMulticallRequest.builder()
+                        .funcName(QuoterV2Abi.FUNC_QUOTEEXACTINPUT)
+                        .dexPair(dexPair)
+                        .fees(fees)
+                        .amountWei(amountWei)
+                        .amount(amount)
+                        .path(path)
+                        .decimalsTo(decimalsTo)
+                        .currencyTokenId(currencyTokenId)
+                        .tokenId(tokenId)
+                        .build();
+                requests.add(quoterPriceMulticallRequest);
+            }
+        }
+        return requests;
+    }
+    private DexOfferLevel decodeMultiCallBidResponse(List<QuoterPriceMulticallRequest> bidRequests, Map<QuoterPriceMulticallRequest, BigInteger> responses) {
         BigInteger bestAmountIn = BlockchainUtils.LARGE_BIG_INTEGER;
-        List<StringWHV> bestPath = null;
+        QuoterPriceMulticallRequest bestPriceRequest = null;
 
-        for (List<StringWHV> path : bidPaths) {
-            try {
-                BigInteger[] resultWei = getAmountsIn(amountWei, dexPair.getDex(), path);
-                // We looking for the lowest amountIn. This will correspond to the best price.
-                // But the amountIn must be positive
-                if (resultWei == null || resultWei[0].compareTo(BigInteger.ZERO) <= 0) {
-                    continue;
-                }
-                BigInteger amountIn = resultWei[0];
+        for (QuoterPriceMulticallRequest request : bidRequests) {
+            BigInteger amountIn = responses.get(request);
+            if (amountIn != null) {
                 if (amountIn.compareTo(bestAmountIn) <= -1) {
                     bestAmountIn = amountIn;
-                    bestPath = path;
+                    bestPriceRequest = request;
                 }
-            }catch (Exception e) {
-                log.error("Error during get price for {} in {}", tokenId, currencyTokenId, e);
             }
         }
-
-        if (bestPath == null) {
+        if (bestPriceRequest == null) {
             return null;
         }
-        double resultDouble = BlockchainUtils.fromWei(bestAmountIn, decimalsTo);
-        double price = 1.0 / resultDouble * amount;
 
-        List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
-        DexPathItem dexPathItem = new DexPathItem(dexPair, tokenId, currencyTokenId, bestPathAsStr);
-
-        return new DexOfferLevel(amount, price, Collections.singletonList(dexPathItem), lastBlockNumber);
+        double resultDouble = BlockchainUtils.fromWei(bestAmountIn, bestPriceRequest.getDecimalsTo());
+        double price = bestPriceRequest.getAmount() / resultDouble;
+        DexPathItem dexPathItem = new DexPathItem(bestPriceRequest.getDexPair(), bestPriceRequest.getTokenId() , bestPriceRequest.getCurrencyTokenId(), bestPriceRequest.getPath(), bestPriceRequest.getFees());
+        return new DexOfferLevel(bestPriceRequest.getAmount(), price, Collections.singletonList(dexPathItem), lastBlockNumber);
     }
 
-    public DexOfferLevel bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
-        int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
-
-        List<List<StringWHV>> askPaths = buildPaths(currencyTokenId, tokenId);
-
+    private DexOfferLevel decodeMultiCallAskResponse(List<QuoterPriceMulticallRequest> askRequests, Map<QuoterPriceMulticallRequest, BigInteger> responses) {
         BigInteger bestAmountOut = BlockchainUtils.NEGATE_LARGE_BIG_INTEGER;
-        List<StringWHV> bestPath = null;
+        QuoterPriceMulticallRequest bestPriceRequest = null;
 
-        for (List<StringWHV> path : askPaths) {
-            try {
-                BigInteger[] resultArrayWei = getAmountsOut(amountWei, dexPair.getDex(), path);
-                if (resultArrayWei == null) {
-                    continue;
+        for (QuoterPriceMulticallRequest request : askRequests) {
+            BigInteger amountOut = responses.get(request);
+            if (amountOut != null) {
+                if (amountOut.compareTo(bestAmountOut) >= 1) {
+                    bestAmountOut = amountOut;
+                    bestPriceRequest = request;
                 }
-                BigInteger resultWei = resultArrayWei[resultArrayWei.length - 1];
-
-                if (resultWei.compareTo(bestAmountOut) >= 1) {
-                    bestAmountOut = resultWei;
-                    bestPath = path;
-                }
-            } catch (Exception e) {
-                log.error("Error during get price for {} in {}", tokenId, currencyTokenId, e);
             }
         }
-
-        if (bestPath == null) {
+        if (bestPriceRequest == null) {
             return null;
         }
-        double amountOut = BlockchainUtils.fromWei(bestAmountOut, decimalsTo);
-        double price = 1.0 / amountOut * amount;
 
-        List<String> bestPathAsStr = bestPath.stream().map(StringWHV::getS).collect(Collectors.toList());
-        DexPathItem dexPathItem = new DexPathItem(dexPair, currencyTokenId, tokenId, bestPathAsStr);
-
-        return new DexOfferLevel(amount, price, Collections.singletonList(dexPathItem), lastBlockNumber);
+        double resultDouble = BlockchainUtils.fromWei(bestAmountOut, bestPriceRequest.getDecimalsTo());
+        double price = 1.0 / resultDouble * bestPriceRequest.getAmount();
+        DexPathItem dexPathItem = new DexPathItem(bestPriceRequest.getDexPair(), bestPriceRequest.getTokenId(), bestPriceRequest.getCurrencyTokenId(), bestPriceRequest.getPath(), bestPriceRequest.getFees());
+        return new DexOfferLevel(bestPriceRequest.getAmount(), price, Collections.singletonList(dexPathItem), lastBlockNumber);
     }
 
-    private List<Pair> getPairsForPath(List<StringWHV> path, DexInfo dexInfo) {
-        List<Pair> pairs = new ArrayList<>();
-        for (int i = 0; i < path.size() - 1; i++) {
-            StringWHV tokenFrom = path.get(i);
-            StringWHV tokenTo = path.get(i + 1);
+    @Deprecated
+    public DexOfferLevel bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
+        List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
+        Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(bidRequests);
 
-            long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenFrom.getLowerHash(), tokenTo.getLowerHash());
-            pairs.add(pairHashCodeToPair.get(pairHashCode));
+        return decodeMultiCallBidResponse(bidRequests, responses);
+    }
+
+    @Deprecated
+    public DexOfferLevel bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
+        List<QuoterPriceMulticallRequest> askRequests = createAskRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
+        Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(askRequests);
+
+        return decodeMultiCallAskResponse(askRequests, responses);
+    }
+
+    private Map<QuoterPriceMulticallRequest, BigInteger> sendPricesMulticall(List<QuoterPriceMulticallRequest> requests) {
+        List<List<QuoterPriceMulticallRequest>> requestsList = Lists.partition(requests, MULTICALL_MAX_CALL_PER_REQUEST);
+        Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
+        for (List<QuoterPriceMulticallRequest> batchRequests : requestsList) {
+            responses.putAll(sendPricesMulticallBatch(batchRequests));
         }
-        return pairs;
+        return responses;
     }
 
-    private List<List<StringWHV>> buildPaths(String tokenFrom, String tokenTo) {
-        List<List<StringWHV>> cacheValue;
+    private Map<QuoterPriceMulticallRequest, BigInteger> sendPricesMulticallBatch(List<QuoterPriceMulticallRequest> requests) {
+        assert requests.size() <= MULTICALL_MAX_CALL_PER_REQUEST;
+
+        // Some requests may be dropped because no paths will be found for them.
+        List<QuoterPriceMulticallRequest> filteredRequests = new ArrayList<>();
+
+        List<Call> calls = new ArrayList<>();
+        for (QuoterPriceMulticallRequest quoterPriceMulticallRequest : requests) {
+            String packedPath;
+            try {
+                packedPath = getPackedPath(quoterPriceMulticallRequest.getFees(), quoterPriceMulticallRequest.getPath(), quoterPriceMulticallRequest.getDexPair().getDex());
+            } catch (BlockchainPriceServicePoolNotExistsException e) {
+                // skip request
+                continue;
+            }
+            Function function = new Function(
+                    quoterPriceMulticallRequest.getFuncName(),
+                    Arrays.asList(new org.web3j.abi.datatypes.DynamicBytes(Numeric.hexStringToByteArray(packedPath)),
+                            new Uint256(quoterPriceMulticallRequest.getAmountWei())),
+                    Collections.<TypeReference<?>>emptyList());
+
+            Call call = new Call(new Address(quoterPriceMulticallRequest.getDexPair().getDex().getQuoterTokenId()), new DynamicBytes(Hex.decode((FunctionEncoder.encode(function).substring(2).getBytes()))));
+            calls.add(call);
+            filteredRequests.add(quoterPriceMulticallRequest);
+        }
+
+        try {
+            Function aggregate = new Function(
+                    "aggregate",
+                    Arrays.asList(new org.web3j.abi.datatypes.DynamicArray<>(Call.class, calls)),
+                    Collections.emptyList());
+            String encodeFunctionDataOfMulticall = FunctionEncoder.encode(aggregate);
+
+            String response = transactionManager.sendCall(MULTICALL_BSC_ADDRESS, encodeFunctionDataOfMulticall, DefaultBlockParameterName.LATEST);
+
+
+            List resp = FunctionReturnDecoder.decode(response, Arrays.asList(TypeReference.makeTypeReference("bytes[]")));
+            DynamicArray dynamicArray = (DynamicArray) resp.get(0);
+            List<DynamicBytes> responseBytes = dynamicArray.getValue();
+            assert responseBytes.size() == filteredRequests.size();
+
+            Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
+            for (int i = 0; i < responseBytes.size(); i++) {
+                try {
+                    List singleResp = FunctionReturnDecoder.decode(Numeric.toHexString(responseBytes.get(i).getValue()), Arrays.asList(TypeReference.makeTypeReference("uint256"),
+                            TypeReference.makeTypeReference("uint160[]"),
+                            TypeReference.makeTypeReference("uint32[]"),
+                            TypeReference.makeTypeReference("uint256")));
+
+                    responses.put(filteredRequests.get(i), ((Uint256) singleResp.get(0)).getValue());
+                } catch (Exception e) {
+                    // This is ok. If there is not enough liquidity to get  price, then the request will fail with no data
+                    responses.put(filteredRequests.get(i), null);
+                }
+            }
+
+            return responses;
+
+        } catch (Exception e) {
+            throw new RuntimeException("Exception during call request", e);
+        }
+    }
+
+    private String getPackedPath(List<Integer> fees, List<String> path, DexInfo dexInfo) throws BlockchainPriceServicePoolNotExistsException{
+        StringBuilder packed = new StringBuilder();
+        if (fees.size() + 1 != path.size()) {
+            throw new IllegalArgumentException(String.format("Size of fees must be less than one than the size of path. Fees size:%s Path size:%s", fees.size(), path.size()));
+        }
+
+        packed.append(Numeric.cleanHexPrefix(path.get(0)));
+
+        for (int i = 0; i < path.size() - 1; i++) {
+            String from = path.get(i);
+            int fee = fees.get(i);
+            String to = path.get(i + 1);
+
+            Pool pool = poolHashCodeToPool.get(Pool.buildPoolHashCode(dexInfo.name(), from, to, fee));
+            if (pool == null || !pool.isExists()) {
+                throw new BlockchainPriceServicePoolNotExistsException("Pool in path is not exists");
+            }
+            packed.append(Numeric.toHexStringNoPrefixZeroPadded( BigInteger.valueOf(fee), 6));
+            packed.append(Numeric.cleanHexPrefix(to));
+        }
+        return Numeric.prependHexPrefix(packed.toString());
+    }
+
+    private List<List<String>> buildPaths(String tokenFrom, String tokenTo) {
+        List<List<String>> cacheValue;
         Tuple<String, String> tuple = new Tuple<>(tokenFrom, tokenTo);
         if ((cacheValue = pathCache.get(tuple)) == null) {
-            List<List<StringWHV>> result = new ArrayList<>();
+            List<List<String>> result = new ArrayList<>();
             // add direct path
-            result.add(Arrays.asList(new StringWHV(tokenFrom), new StringWHV(tokenTo)));
+            result.add(Arrays.asList(tokenFrom, tokenTo));
 
-            for (List<String> constPathVariant : generatedPathVariants) {
+            for (List<String> generatedPath : generatedPathVariants) {
                 // get paths without target coins and add from and to addresses
-                if (!constPathVariant.contains(tokenFrom) && !constPathVariant.contains(tokenTo)) {
-                    List<StringWHV> path = constPathVariant.stream().map(StringWHV::new).collect(Collectors.toList());
-                    path.add(0, new StringWHV(tokenFrom));
-                    path.add(new StringWHV(tokenTo));
+                if (!generatedPath.contains(tokenFrom) && !generatedPath.contains(tokenTo)) {
+                    List<String> path = new ArrayList<>();
+                    path.add(tokenFrom);
+                    path.addAll(generatedPath);
+                    path.add(tokenTo);
                     result.add(path);
                 }
             }
@@ -522,6 +464,7 @@ public class BlockchainPriceService {
         }
     }
 
+
     public boolean isAlive() {
         EthSyncing ethSyncing;
         try {
@@ -530,7 +473,6 @@ public class BlockchainPriceService {
             return false;
         }
 
-
         EthSyncing.Result syncResult = ethSyncing.getResult();
         if (syncResult.isSyncing()) {
             EthSyncing.Syncing syncing = (EthSyncing.Syncing) syncResult;
@@ -538,112 +480,30 @@ public class BlockchainPriceService {
             long currentBlock = Numeric.decodeQuantity(syncing.getCurrentBlock()).longValue();
 
             long toSync = highestBlock - currentBlock;
-            return toSync <= MAX_UNSYNCED_BLOCKS;
+            return toSync <= 0;
         } else {
             return true;
         }
     }
 
-    // functions from dex contract
 
-    private BigInteger[] getAmountsOut(BigInteger weiAmountIn, DexInfo dexInfo, List<StringWHV> path) {
-        if (path.size() < 2) {
-            return null;
-            //throw new BlockchainPriceServiceException("INVALID_PATH");
+    public static class Call extends DynamicStruct {
+        public String target;
+
+        public byte[] callData;
+
+        public Call(String target, byte[] callData) {
+            super(new org.web3j.abi.datatypes.Address(160, target),
+                    new org.web3j.abi.datatypes.DynamicBytes(callData));
+            this.target = target;
+            this.callData = callData;
         }
 
-        BigInteger[] amounts = new BigInteger[path.size()];
-        amounts[0] = weiAmountIn;
-        for (int i = 0; i < path.size() - 1; i++) {
-            StringWHV token0 = path.get(i);
-            StringWHV token1 = path.get(i + 1);
-            Reserves reserves = getReserves(dexInfo, token0, token1);
-            if (reserves == null) {
-                return null;
-                // throw new BlockchainCalculatePriceException("Pair not exists");
-            }
-            long pairHash = Pair.buildPairHashCode(dexInfo.name(), token0.getLowerHash(), token1.getLowerHash());
-            DexCommissions dexCommissions = pairHashCodeToCommissions.get(pairHash);
-            BigInteger amountOut = getAmountOut(amounts[i], dexCommissions, reserves.getReserve0(), reserves.getReserve1());
-            if (amountOut == null) {
-                return null;
-            }
-            amounts[i + 1] = amountOut;
-        }
-        return amounts;
-    }
-
-
-    private BigInteger getAmountOut(BigInteger weiAmountIn, DexCommissions dexCommissions, BigInteger reserveIn, BigInteger reserveOut) {
-        if (weiAmountIn.compareTo(BigInteger.ZERO) <= 0) {
-            return null;
-            // throw new BlockchainCalculatePriceException("INSUFFICIENT_INPUT_AMOUNT");
-        }
-
-        if (reserveIn.compareTo(BigInteger.ZERO) <= 0 || reserveOut.compareTo(BigInteger.ZERO) <= 0) {
-            return null;
-            // throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
-        }
-
-        BigInteger amountInWithFee = weiAmountIn.multiply(BigInteger.valueOf(dexCommissions.getDexFeeValue()));
-        BigInteger numerator = amountInWithFee.multiply(reserveOut);
-        BigInteger denominator = reserveIn.multiply(BigInteger.valueOf(dexCommissions.getDexFeeBase())).add(amountInWithFee);
-        return numerator.divide(denominator);
-    }
-
-    private BigInteger[] getAmountsIn(BigInteger weiAmountOut, DexInfo dexInfo, List<StringWHV> path) {
-        if (path.size() < 2) {
-            return null;
-            // throw new BlockchainCalculatePriceException("INVALID_PATH");
-        }
-
-        BigInteger[] amounts = new BigInteger[path.size()];
-        amounts[path.size() - 1] = weiAmountOut;
-        for (int i = path.size() - 1; i > 0; i--) {
-            StringWHV token0 = path.get(i - 1);
-            StringWHV token1 = path.get(i);
-            Reserves reserves = getReserves(dexInfo, token0, token1);
-            if (reserves == null) {
-                return null;
-                // throw new BlockchainCalculatePriceException("Pair not exists");
-            }
-            long pairHash = Pair.buildPairHashCode(dexInfo.name(), token0.getLowerHash(), token1.getLowerHash());
-            DexCommissions dexCommissions = pairHashCodeToCommissions.get(pairHash);
-            BigInteger amountIn = getAmountIn(amounts[i], dexCommissions, reserves.getReserve0(), reserves.getReserve1());
-            if (amountIn == null) {
-                return null;
-            }
-            amounts[i - 1] = amountIn;
-        }
-        return amounts;
-    }
-
-
-    private BigInteger getAmountIn(BigInteger weiAmountOut, DexCommissions dexCommissions, BigInteger reserveIn, BigInteger reserveOut) {
-        if (weiAmountOut.compareTo(BigInteger.ZERO) <= 0) {
-            return null;
-            // throw new BlockchainCalculatePriceException("INSUFFICIENT_OUTPUT_AMOUNT");
-        }
-
-        if (reserveIn.compareTo(BigInteger.ZERO) <= 0 || reserveOut.compareTo(BigInteger.ZERO) <= 0) {
-            return null;
-            // throw new BlockchainCalculatePriceException("INSUFFICIENT_LIQUIDITY");
-        }
-
-        BigInteger numerator = reserveIn.multiply(weiAmountOut).multiply(BigInteger.valueOf(dexCommissions.getDexFeeBase()));
-        BigInteger denominator = reserveOut.subtract(weiAmountOut).multiply(BigInteger.valueOf(dexCommissions.getDexFeeValue()));
-        return numerator.divide(denominator).add(BigInteger.ONE);
-    }
-
-
-    private Reserves getReserves(DexInfo dexInfo, StringWHV tokenA, StringWHV tokenB) {
-        long pairHashCode = Pair.buildPairHashCode(dexInfo.name(), tokenA.getLowerHash(), tokenB.getLowerHash());
-        Pair pair = pairHashCodeToPair.get(pairHashCode);
-        if (pair != null) {
-            Reserves reserves = pair.getReserves();
-            return tokenA.getLowerHash() == pair.getToken0LowerHash() ? reserves : new Reserves(reserves.getReserve1(), reserves.getReserve0());
-        } else {
-            return null;
+        public Call(Address target, DynamicBytes callData) {
+            super(target, callData);
+            this.target = target.getValue();
+            this.callData = callData.getValue();
         }
     }
+
 }

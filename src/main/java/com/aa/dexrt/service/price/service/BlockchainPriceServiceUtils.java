@@ -16,11 +16,11 @@ public class BlockchainPriceServiceUtils {
 
     public static <T> List<List<T>> generatePaths(List<T> input, int maxLen) {
         List<List<T>> result = new ArrayList<>();
-        combinations(maxLen, input, result);
+        combinations(1, maxLen, input, result);
         return result;
     }
 
-    private static <T> void combinations(int maxLen, List<T> input, List<List<T>> result) {
+    public static <T> void combinations(int minLen, int maxLen, List<T> input, List<List<T>> result) {
         int numArrays = (int) Math.pow(input.size(), maxLen);
 
         for (int i = 0; i < numArrays; i++) {
@@ -36,17 +36,7 @@ public class BlockchainPriceServiceUtils {
                 }
             }
         }
-    }
-
-    public static String pairFor(String tokenA, String tokenB, DexInfo dexInfo) {
-        List<String> tokens = sortTokens(tokenA, tokenB);
-        StringBuilder packed = new StringBuilder();
-        packed.append("ff");
-        packed.append(Numeric.cleanHexPrefix(dexInfo.getFactoryContractTokenId()));
-        packed.append(Numeric.cleanHexPrefix(Hash.sha3(Numeric.cleanHexPrefix(tokens.get(0) + Numeric.cleanHexPrefix(tokens.get(1))))));
-        packed.append(Numeric.cleanHexPrefix(dexInfo.getPairInitHash()));
-
-        return Keys.toChecksumAddress(Numeric.prependHexPrefix(Numeric.cleanHexPrefix(Hash.sha3(packed.toString())).substring(24)));
+        result.removeIf(list -> list.size() < minLen);
     }
 
     public static List<String> sortTokens(String tokenA, String tokenB) {
@@ -56,4 +46,6 @@ public class BlockchainPriceServiceUtils {
         }
         return tokens;
     }
+
+
 }
