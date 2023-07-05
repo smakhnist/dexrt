@@ -55,15 +55,8 @@ public class RTFeedPublisher {
 
                 @Override
                 public void onUpdate(long blockNumber) {
-                    for (Map.Entry<String, Set<Double>> entry : pairToAmounts.entrySet()) {
-                        for (Double levelSize : entry.getValue()) {
-                            for (DexInfo  dexInfo: DexInfo.values()) {
-                                DexPair dexPair = new DexPair(entry.getKey(), dexInfo);
-                                PriceResponse priceResponse = blockchainPriceService.getPrice(dexPair, levelSize);
-                                cachedPriceService.addPriceToCache(dexPair, priceResponse);
-                            }
-                        }
-                    }
+                    Map<DexPair, Map<Double, PriceResponse>> prices = blockchainPriceService.getPrices(pairToAmounts);
+                    cachedPriceService.addPricesToCache(prices);
 
                     for (String pair : pairToAmounts.keySet()) {
                         List<ClientSubscription> clientSubscriptionList = pairToSubscriptions.get(pair);

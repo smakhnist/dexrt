@@ -20,6 +20,7 @@ import com.aa.dexrt.service.price.service.entities.Pool;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.service.price.service.entities.QuoterPriceMulticallRequest;
 import com.aa.dexrt.util.Tuple;
+import com.aa.ira.common.ntp.NtpDateProvider;
 import com.google.common.collect.Lists;
 import io.reactivex.Flowable;
 import io.reactivex.disposables.Disposable;
@@ -56,6 +57,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -66,7 +68,7 @@ public class BlockchainPriceService {
 
     private final static int MAX_LEN_ROUTE = 1;
     private final static String MULTICALL_BSC_ADDRESS = "0x0dac71019adf1777ae19e813d11124158b1caab4";
-    private final static int MULTICALL_MAX_CALL_PER_REQUEST = 1000;
+    private final static int MULTICALL_MAX_CALL_PER_REQUEST = 100;
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
@@ -101,6 +103,8 @@ public class BlockchainPriceService {
     private final PoolsRepository poolsRepository;
     private IPriceUpdateListener priceUpdateListener = null;
     private long lastBlockNumber = 0;
+
+    private long nodeCallsInCurrentBlock = 0;
 
     private Disposable disposable;
 
@@ -148,7 +152,6 @@ public class BlockchainPriceService {
                             long poolHashCode2 = Pool.buildPoolHashCode(dexInfo.name(), tokenTo, tokenFrom, fee);
                             if (!poolHashCodeToPool.containsKey(poolHashCode1) || !poolHashCodeToPool.containsKey(poolHashCode2)) {
                                 try {
-                                    System.out.println("remote get");
                                     String poolTokenId = factoryAbiProvider.get(dexInfo.getFactoryTokenId()).getPool(tokenFrom, tokenTo, BigInteger.valueOf(fee)).send();
                                     boolean exists = !poolTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000");
                                     Pool pool = new Pool(dexInfo.name(), tokenFrom, tokenTo, poolTokenId, fee, exists);
@@ -180,6 +183,9 @@ public class BlockchainPriceService {
     private void onBlock(EthBlock ethBlock) {
         long newBlock = ethBlock.getBlock().getNumber().longValue();
         if (newBlock > lastBlockNumber) {
+            healthMonitor.getDexTotalCallsPerBlock().add(nodeCallsInCurrentBlock);
+            healthMonitor.getLastDexPriceServiceUpdateTime().set(NtpDateProvider.getAsLong());
+            nodeCallsInCurrentBlock = 0;
             lastBlockNumber = newBlock;
             if (priceUpdateListener != null) {
                 priceUpdateListener.onUpdate(lastBlockNumber);
@@ -188,9 +194,52 @@ public class BlockchainPriceService {
         }
     }
 
-    public Map<DexPair, Map<Double, List<PriceResponse>>> getPrices(Map<DexPair, List<Double>> pairsToDouble) {
-        // TODO
-        return null;
+    public Map<DexPair, Map<Double, PriceResponse>> getPrices(Map<String, Set<Double>> pairsToAmount) {
+
+        Map<DexPair, Map<Double, Tuple<List<QuoterPriceMulticallRequest>, List<QuoterPriceMulticallRequest>>>> requestsMap = new HashMap<>();
+
+        List<QuoterPriceMulticallRequest> allRequests = new ArrayList<>();
+
+        for(Map.Entry<String, Set<Double>> entry : pairsToAmount.entrySet()) {
+            for (DexInfo dexInfo : DexInfo.values()) {
+                DexPair dexPair = new DexPair(entry.getKey(), dexInfo);
+                requestsMap.put(dexPair, new HashMap<>());
+
+                Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
+                int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
+
+                for (Double amount : entry.getValue()) {
+                    BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
+                    List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+                    List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+
+                    requestsMap.get(dexPair).put(amount, new Tuple<>(bidRequests, askRequests));
+
+                    allRequests.addAll(askRequests);
+                    allRequests.addAll(bidRequests);
+                }
+            }
+        }
+
+        Map<QuoterPriceMulticallRequest, BigInteger> allResponses = sendPricesMulticall(allRequests);
+
+        Map<DexPair, Map<Double, PriceResponse>> results = new HashMap<>();
+        for (Map.Entry<DexPair, Map<Double, Tuple<List<QuoterPriceMulticallRequest>, List<QuoterPriceMulticallRequest>>>> entry : requestsMap.entrySet()) {
+            DexPair dexPair = entry.getKey();
+            results.put(dexPair, new HashMap<>());
+
+            for (Map.Entry<Double, Tuple<List<QuoterPriceMulticallRequest>, List<QuoterPriceMulticallRequest>>> entryP : entry.getValue().entrySet()) {
+                Tuple<List<QuoterPriceMulticallRequest>, List<QuoterPriceMulticallRequest>> bidAskRequests = entryP.getValue();
+                List<QuoterPriceMulticallRequest> bidRequests = bidAskRequests.getV1();
+                List<QuoterPriceMulticallRequest> askRequests = bidAskRequests.getV2();
+
+                double amount = entryP.getKey();
+                PriceResponse priceResponse = decodeMulticallPriceResponse(bidRequests, askRequests, allResponses, amount);
+                results.get(dexPair).put(amount, priceResponse);
+            }
+        }
+
+        return results;
     }
 
     public PriceResponse getPrice(DexPair dexPair, double amount) {
@@ -208,15 +257,7 @@ public class BlockchainPriceService {
 
         Map<QuoterPriceMulticallRequest, BigInteger> allResponses = sendPricesMulticall(allRequests);
 
-        DexOfferLevel bestAskPriceResponse = decodeMultiCallAskResponse(askRequests, allResponses);
-
-        DexOfferLevel bestBidPriceResponse = decodeMultiCallAskResponse(bidRequests, allResponses);
-
-        return PriceResponse.builder()
-                .bidPrice(bestBidPriceResponse)
-                .askPrice(bestAskPriceResponse)
-                .amount(amount)
-                .build();
+        return decodeMulticallPriceResponse(bidRequests, askRequests, allResponses, amount);
     }
 
     public void addPriceUpdateListener(IPriceUpdateListener priceUpdateListener) {
@@ -328,6 +369,18 @@ public class BlockchainPriceService {
         return new DexOfferLevel(bestPriceRequest.getAmount(), price, Collections.singletonList(dexPathItem), lastBlockNumber);
     }
 
+    private PriceResponse decodeMulticallPriceResponse(List<QuoterPriceMulticallRequest> bidRequests, List<QuoterPriceMulticallRequest> askRequests, Map<QuoterPriceMulticallRequest, BigInteger> responses, double amount) {
+        DexOfferLevel bestAskPriceResponse = decodeMultiCallAskResponse(askRequests, responses);
+
+        DexOfferLevel bestBidPriceResponse = decodeMultiCallAskResponse(bidRequests, responses);
+
+        return PriceResponse.builder()
+                .bidPrice(bestBidPriceResponse)
+                .askPrice(bestAskPriceResponse)
+                .amount(amount)
+                .build();
+    }
+
     @Deprecated
     public DexOfferLevel bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
@@ -346,6 +399,7 @@ public class BlockchainPriceService {
 
     private Map<QuoterPriceMulticallRequest, BigInteger> sendPricesMulticall(List<QuoterPriceMulticallRequest> requests) {
         List<List<QuoterPriceMulticallRequest>> requestsList = Lists.partition(requests, MULTICALL_MAX_CALL_PER_REQUEST);
+        healthMonitor.getDexCallsFromMulticall().add(requestsList.size());
         Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
         for (List<QuoterPriceMulticallRequest> batchRequests : requestsList) {
             responses.putAll(sendPricesMulticallBatch(batchRequests));
@@ -387,6 +441,7 @@ public class BlockchainPriceService {
             String encodeFunctionDataOfMulticall = FunctionEncoder.encode(aggregate);
 
             String response = transactionManager.sendCall(MULTICALL_BSC_ADDRESS, encodeFunctionDataOfMulticall, DefaultBlockParameterName.LATEST);
+            nodeCallsInCurrentBlock++;
 
 
             List resp = FunctionReturnDecoder.decode(response, Arrays.asList(TypeReference.makeTypeReference("bytes[]")));
@@ -469,6 +524,7 @@ public class BlockchainPriceService {
         EthSyncing ethSyncing;
         try {
             ethSyncing = this.web3j.ethSyncing().send();
+            nodeCallsInCurrentBlock++;
         } catch (Exception e) {
             return false;
         }

@@ -1,8 +1,6 @@
 package com.aa.dexrt.controller.dto;
 
 import java.util.Date;
-import java.util.Map;
-import java.util.Set;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -15,8 +13,8 @@ import lombok.Setter;
 @Setter
 public class HealthMonitorDto {
 
-    private CurrMaxAvgDto dexQuotesPrimaryCallTotalTime;
-    private CurrMaxAvgDto dexQuotesCallTotalTime;
+    private CurrMaxAvgDto dexTotalCallsPerBlock;
+    private CurrMaxAvgDto dexCallsFromMulticall;
     private CurrMaxAvgDto deliveryPoolQueueSize;
     private Date lastDexPriceServiceUpdateTime;
 

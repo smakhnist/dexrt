@@ -28,6 +28,14 @@ public class CachedPriceService {
     private final BlockchainPriceService blockchainPriceService;
     private final TokenInfoService tokenInfoService;
 
+    public void addPricesToCache(Map<DexPair, Map<Double, PriceResponse>> pricesMap) {
+        for (Map.Entry<DexPair, Map<Double, PriceResponse>> entry : pricesMap.entrySet()) {
+            for (PriceResponse priceResponse : entry.getValue().values()) {
+                addPriceToCache(entry.getKey(), priceResponse);
+            }
+        }
+    }
+
     public void addPriceToCache(DexPair dexPair, PriceResponse priceResponse) {
         if (priceResponse != null) {
             addAskPriceToCache(dexPair, priceResponse.getAskPrice(), priceResponse.getAmount());
