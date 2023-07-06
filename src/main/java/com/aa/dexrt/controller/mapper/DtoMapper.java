@@ -19,6 +19,9 @@ public class DtoMapper {
         healthMonitorDto.setDexTotalCallsPerBlock(toDto(healthMonitor.getDexTotalCallsPerBlock()));
 
         healthMonitorDto.setDeliveryPoolQueueSize(toDto(healthMonitor.getDeliveryPoolQueueSize()));
+        healthMonitorDto.setNodeCallTimeMs(toDto(healthMonitor.getNodeCallTimeMs()));
+        healthMonitorDto.setGetPricesCallTimeMs(toDto(healthMonitor.getGetPricesCallTimeMs()));
+        healthMonitorDto.setGetBidAskPriceCallTimeMs(toDto(healthMonitor.getGetBidAskPriceCallTimeMs()));
 
         healthMonitorDto.setLastDexPriceServiceUpdateTime(new Date(healthMonitor.getLastDexPriceServiceUpdateTime().get()));
 

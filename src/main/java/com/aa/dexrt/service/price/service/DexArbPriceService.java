@@ -39,13 +39,13 @@ public class DexArbPriceService {
             levels.addAll(getPricesForAsk(singleDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
         }
 
-        DexOfferLevel multiDexAsk = multiDexPriceService.getBestAsk(quote, base, quoteTokenId, tokenId, amount);
-        if (multiDexAsk != null) {
-            // we get prices for:
-            // multiDexAsk vs singleDexBid
-            // multiDexAsk vs multiDexBid
-            levels.addAll(getPricesForAsk(multiDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
-        }
+//        DexOfferLevel multiDexAsk = multiDexPriceService.getBestAsk(quote, base, quoteTokenId, tokenId, amount);
+//        if (multiDexAsk != null) {
+//            // we get prices for:
+//            // multiDexAsk vs singleDexBid
+//            // multiDexAsk vs multiDexBid
+//            levels.addAll(getPricesForAsk(multiDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
+//        }
 
         return new DexArbResponseOffers(levels);
     }
@@ -65,12 +65,12 @@ public class DexArbPriceService {
             DexOfferLevel singleDexBid = cachedPriceService.getAskPrice(invertedDexPair, quoteTokenId, tokenId, newAmount);
             levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
         }
-
-        DexOfferLevel multiDexBid = multiDexPriceService.getBestAsk(base, quote, tokenId, quoteTokenId, newAmount);
-
-        if (multiDexBid != null) {
-            levels.add(getPriceForBidAsk(ask, multiDexBid, amount, newAmount));
-        }
+//
+//        DexOfferLevel multiDexBid = multiDexPriceService.getBestAsk(base, quote, tokenId, quoteTokenId, newAmount);
+//
+//        if (multiDexBid != null) {
+//            levels.add(getPriceForBidAsk(ask, multiDexBid, amount, newAmount));
+//        }
 
         return levels;
     }

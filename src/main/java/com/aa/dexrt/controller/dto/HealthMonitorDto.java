@@ -16,6 +16,9 @@ public class HealthMonitorDto {
     private CurrMaxAvgDto dexTotalCallsPerBlock;
     private CurrMaxAvgDto dexCallsFromMulticall;
     private CurrMaxAvgDto deliveryPoolQueueSize;
+    private CurrMaxAvgDto nodeCallTimeMs;
+    private CurrMaxAvgDto getPricesCallTimeMs;
+    private CurrMaxAvgDto getBidAskPriceCallTimeMs;
     private Date lastDexPriceServiceUpdateTime;
 
     private int activeSessions;

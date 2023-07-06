@@ -19,6 +19,7 @@ import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import com.aa.dexrt.service.price.service.entities.Pool;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
 import com.aa.dexrt.service.price.service.entities.QuoterPriceMulticallRequest;
+import com.aa.dexrt.util.ThreadUtil;
 import com.aa.dexrt.util.Tuple;
 import com.aa.ira.common.ntp.NtpDateProvider;
 import com.google.common.collect.Lists;
@@ -59,19 +60,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class BlockchainPriceService {
-
-    private final static int MAX_LEN_ROUTE = 1;
     private final static String MULTICALL_BSC_ADDRESS = "0x0dac71019adf1777ae19e813d11124158b1caab4";
-    private final static int MULTICALL_MAX_CALL_PER_REQUEST = 100;
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
+    @Value("${blockchain.price.max.requests.in.multicall}")
+    private int MULTICALL_MAX_CALL_PER_REQUEST;
+    @Value("${blockchain.price.max.len.route}")
+    private int MAX_LEN_ROUTE;
     @Value("${blockchain.node.url}")
     private String NODE_URL;
 
@@ -80,7 +84,6 @@ public class BlockchainPriceService {
 
     @Value("${blockchain.node.authorization.password}")
     private String NODE_AUTHORIZATION_PASSWORD;
-
     @Value("${blockchain.node.wallet.private.key}")
     private String WALLET_PRIVATE_KEY;
 
@@ -90,12 +93,14 @@ public class BlockchainPriceService {
     @Value("${blockchain.price.poll.interval}")
     private long POLL_INTERVAL;
 
+    @Value("${blockchain.price.threads.count}")
+    private int THREADS_COUNT;
+
     @Value("${get.time.from.latest.block:false}")
     private boolean TIME_FROM_LATEST_BLOCK;
     private final InstrumentService instrumentService;
     private final TokenInfoService tokenInfoService;
     private DexFactoryAbiProvider factoryAbiProvider;
-    private TransactionManager transactionManager;
     private final Map<Tuple<String, String>, List<List<String>>> pathCache = new ConcurrentHashMap<>();
 
     private final Map<Long, Pool> poolHashCodeToPool = new HashMap<>();
@@ -104,6 +109,9 @@ public class BlockchainPriceService {
     private IPriceUpdateListener priceUpdateListener = null;
     private long lastBlockNumber = 0;
 
+    private List<TransactionManager> managersForThreads = new ArrayList<>();
+
+    private ThreadPoolExecutor threadPoolExecutor;
     private long nodeCallsInCurrentBlock = 0;
 
     private Disposable disposable;
@@ -115,11 +123,17 @@ public class BlockchainPriceService {
         web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
         generatedPathVariants = BlockchainPriceServiceUtils.generatePaths(ConfigurationConstants.PRICE_ROUTE_COINS, MAX_LEN_ROUTE);
         Credentials credentials = Credentials.create(WALLET_PRIVATE_KEY);
-        transactionManager = new ClientTransactionManager(web3j, credentials.getAddress());
 
         StaticGasProvider staticGasProvider = new StaticGasProvider(BigInteger.ZERO, BigInteger.ZERO);
 
         factoryAbiProvider = new DexFactoryAbiProvider(web3j, credentials, staticGasProvider);
+
+        for (int i = 0; i < THREADS_COUNT; i++) {
+            Web3j web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
+            managersForThreads.add(new ClientTransactionManager(web3j, credentials.getAddress()));
+        }
+
+        threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
     }
 
     public void stop() throws IOException {
@@ -195,6 +209,7 @@ public class BlockchainPriceService {
     }
 
     public Map<DexPair, Map<Double, PriceResponse>> getPrices(Map<String, Set<Double>> pairsToAmount) {
+        long start = System.currentTimeMillis();
 
         Map<DexPair, Map<Double, Tuple<List<QuoterPriceMulticallRequest>, List<QuoterPriceMulticallRequest>>>> requestsMap = new HashMap<>();
 
@@ -239,6 +254,8 @@ public class BlockchainPriceService {
             }
         }
 
+        long end = System.currentTimeMillis();
+        healthMonitor.getGetPricesCallTimeMs().add(end - start);
         return results;
     }
 
@@ -381,18 +398,27 @@ public class BlockchainPriceService {
                 .build();
     }
 
-    @Deprecated
+
     public DexOfferLevel bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
+        long start = System.currentTimeMillis();
+
         List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
         Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(bidRequests);
+
+        long end = System.currentTimeMillis();
+        healthMonitor.getGetBidAskPriceCallTimeMs().add(end - start);
 
         return decodeMultiCallBidResponse(bidRequests, responses);
     }
 
-    @Deprecated
     public DexOfferLevel bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
+        long start = System.currentTimeMillis();
+
         List<QuoterPriceMulticallRequest> askRequests = createAskRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
         Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(askRequests);
+
+        long end = System.currentTimeMillis();
+        healthMonitor.getGetBidAskPriceCallTimeMs().add(end - start);
 
         return decodeMultiCallAskResponse(askRequests, responses);
     }
@@ -401,13 +427,24 @@ public class BlockchainPriceService {
         List<List<QuoterPriceMulticallRequest>> requestsList = Lists.partition(requests, MULTICALL_MAX_CALL_PER_REQUEST);
         healthMonitor.getDexCallsFromMulticall().add(requestsList.size());
         Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
+
+        CountDownLatch countDownLatch = new CountDownLatch(requestsList.size());
+
         for (List<QuoterPriceMulticallRequest> batchRequests : requestsList) {
-            responses.putAll(sendPricesMulticallBatch(batchRequests));
+            threadPoolExecutor.execute(() -> {
+                responses.putAll(sendPricesMulticallBatch(batchRequests, managersForThreads.get(ThreadUtil.getThreadNumber() - 1)));
+                countDownLatch.countDown();
+            });
+        }
+        try {
+            countDownLatch.await();
+        } catch (InterruptedException e) {
+            throw new RuntimeException("Interrupted during wait", e);
         }
         return responses;
     }
 
-    private Map<QuoterPriceMulticallRequest, BigInteger> sendPricesMulticallBatch(List<QuoterPriceMulticallRequest> requests) {
+    private Map<QuoterPriceMulticallRequest, BigInteger> sendPricesMulticallBatch(List<QuoterPriceMulticallRequest> requests, TransactionManager transactionManager) {
         assert requests.size() <= MULTICALL_MAX_CALL_PER_REQUEST;
 
         // Some requests may be dropped because no paths will be found for them.
@@ -439,9 +476,12 @@ public class BlockchainPriceService {
                     Arrays.asList(new org.web3j.abi.datatypes.DynamicArray<>(Call.class, calls)),
                     Collections.emptyList());
             String encodeFunctionDataOfMulticall = FunctionEncoder.encode(aggregate);
-
+            long startTime = System.currentTimeMillis();
             String response = transactionManager.sendCall(MULTICALL_BSC_ADDRESS, encodeFunctionDataOfMulticall, DefaultBlockParameterName.LATEST);
             nodeCallsInCurrentBlock++;
+            long totalTime = System.currentTimeMillis() - startTime;
+
+            healthMonitor.getNodeCallTimeMs().add(totalTime);
 
 
             List resp = FunctionReturnDecoder.decode(response, Arrays.asList(TypeReference.makeTypeReference("bytes[]")));
