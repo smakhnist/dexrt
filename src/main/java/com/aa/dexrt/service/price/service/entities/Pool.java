@@ -19,16 +19,20 @@ public class Pool {
     private String token0;
     private String token1;
     private String poolTokenId;
+    private BigInteger liquidity;
     int fee;
     private boolean exists;
     @EqualsAndHashCode.Exclude
     private long hash1;
     @EqualsAndHashCode.Exclude
     private long hash2;
+    @EqualsAndHashCode.Exclude
+    private long lastCheckingTime;
 
-    public Pool(String dexName, String token0, String token1, String poolTokenId, int fee, boolean exists) {
+    public Pool(String dexName, String token0, String token1, String poolTokenId, int fee, BigInteger liquidity, boolean exists) {
         this.dexName = dexName;
         this.fee = fee;
+        this.liquidity = liquidity;
         this.poolTokenId = poolTokenId;
         List<String> tokens = BlockchainPriceServiceUtils.sortTokens(Keys.toChecksumAddress(token0), Keys.toChecksumAddress(token1));
         this.token0 = tokens.get(0);
@@ -36,11 +40,14 @@ public class Pool {
         this.exists = exists;
         this.hash1 = Objects.hash(dexName, token0.toLowerCase(), token1.toLowerCase(), fee);
         this.hash2 = Objects.hash(dexName, token1.toLowerCase(), token0.toLowerCase(), fee);
+        this.lastCheckingTime = System.currentTimeMillis();
     }
 
     public static long buildPoolHashCode(String dexName, String token0, String token1, int fee) {
         return Objects.hash(dexName, token0.toLowerCase(), token1.toLowerCase(), fee);
+    }
 
-
+    public int daysAfterLastChecking() {
+        return (int) Math.ceil((System.currentTimeMillis() - lastCheckingTime) / 1000D / 60 / 60 / 24);
     }
 }

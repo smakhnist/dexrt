@@ -2,7 +2,6 @@ package com.aa.dexrt.service.price.service;
 
 import com.aa.dexrt.api.DexOfferLevel;
 import com.aa.dexrt.configuration.ConfigurationConstants;
-import com.aa.dexrt.domain.DexCommissions;
 import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.domain.Instrument;
@@ -15,6 +14,7 @@ import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.blockchain.abi.QuoterV2Abi;
 import com.aa.dexrt.service.blockchain.abi.providers.DexFactoryAbiProvider;
+import com.aa.dexrt.service.blockchain.abi.providers.PoolAbiProvider;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import com.aa.dexrt.service.price.service.entities.Pool;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
@@ -62,7 +62,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -76,6 +75,8 @@ public class BlockchainPriceService {
     private int MULTICALL_MAX_CALL_PER_REQUEST;
     @Value("${blockchain.price.max.len.route}")
     private int MAX_LEN_ROUTE;
+    @Value("${blockchain.price.reload.pool.data.after.days}")
+    private int RELOAD_POOL_AFTER_DAYS;
     @Value("${blockchain.node.url}")
     private String NODE_URL;
 
@@ -101,6 +102,7 @@ public class BlockchainPriceService {
     private final InstrumentService instrumentService;
     private final TokenInfoService tokenInfoService;
     private DexFactoryAbiProvider factoryAbiProvider;
+    private PoolAbiProvider poolAbiProvider;
     private final Map<Tuple<String, String>, List<List<String>>> pathCache = new ConcurrentHashMap<>();
 
     private final Map<Long, Pool> poolHashCodeToPool = new HashMap<>();
@@ -127,6 +129,7 @@ public class BlockchainPriceService {
         StaticGasProvider staticGasProvider = new StaticGasProvider(BigInteger.ZERO, BigInteger.ZERO);
 
         factoryAbiProvider = new DexFactoryAbiProvider(web3j, credentials, staticGasProvider);
+        poolAbiProvider = new PoolAbiProvider(web3j, credentials, staticGasProvider);
 
         for (int i = 0; i < THREADS_COUNT; i++) {
             Web3j web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
@@ -164,11 +167,29 @@ public class BlockchainPriceService {
                             String tokenTo = path.get(i + 1);
                             long poolHashCode1 = Pool.buildPoolHashCode(dexInfo.name(), tokenFrom, tokenTo, fee);
                             long poolHashCode2 = Pool.buildPoolHashCode(dexInfo.name(), tokenTo, tokenFrom, fee);
-                            if (!poolHashCodeToPool.containsKey(poolHashCode1) || !poolHashCodeToPool.containsKey(poolHashCode2)) {
+                            Pool pool = poolHashCodeToPool.get(poolHashCode1);
+
+                            if (pool == null || pool.daysAfterLastChecking() >= RELOAD_POOL_AFTER_DAYS) {
                                 try {
                                     String poolTokenId = factoryAbiProvider.get(dexInfo.getFactoryTokenId()).getPool(tokenFrom, tokenTo, BigInteger.valueOf(fee)).send();
-                                    boolean exists = !poolTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000");
-                                    Pool pool = new Pool(dexInfo.name(), tokenFrom, tokenTo, poolTokenId, fee, exists);
+
+                                    boolean exists;
+                                    BigInteger liqudity;
+
+                                    if (!poolTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
+                                        liqudity = poolAbiProvider.get(poolTokenId).liquidity().send();
+                                        if (liqudity.longValue() <= 0) {
+                                            exists = false;
+                                            log.info(String.format("Skip pool %s due to zero liquidity", poolTokenId));
+                                        } else {
+                                            exists = true;
+                                        }
+                                    } else {
+                                        liqudity = BigInteger.ZERO;
+                                        exists = false;
+                                    }
+
+                                    pool = new Pool(dexInfo.name(), tokenFrom, tokenTo, poolTokenId, fee, liqudity, exists);
                                     poolHashCodeToPool.put(pool.getHash1(), pool);
                                     poolHashCodeToPool.put(pool.getHash2(), pool);
                                     poolsRepository.save(pool);
@@ -181,7 +202,6 @@ public class BlockchainPriceService {
 
                     }
                 }
-
 
             }
         }
