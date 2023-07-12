@@ -1,9 +1,7 @@
 package com.aa.dexrt.service.price.service.entities;
 
-import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import jnr.ffi.annotations.In;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

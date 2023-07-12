@@ -301,10 +301,6 @@ public class BlockchainPriceService {
         this.priceUpdateListener = priceUpdateListener;
     }
 
-    public Map<String, DexCommissions> getCommissionsMap() {
-        return null;
-    }
-
     private List<QuoterPriceMulticallRequest> createBidRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
         List<List<String>> bidPaths = buildPaths(currencyTokenId, tokenId);

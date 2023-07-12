@@ -47,5 +47,4 @@ public class BlockchainPriceServiceUtils {
         return tokens;
     }
 
-
 }
