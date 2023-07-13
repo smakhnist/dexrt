@@ -134,6 +134,10 @@ public class BlockchainPriceService {
         for (int i = 0; i < THREADS_COUNT; i++) {
             Web3j web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
             managersForThreads.add(new ClientTransactionManager(web3j, credentials.getAddress()));
+            // for view progress
+            if (i % 10 == 0) {
+                log.info(String.format("%s nodes created", i));
+            }
         }
 
         threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
