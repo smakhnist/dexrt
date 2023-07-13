@@ -132,23 +132,14 @@ public class BlockchainPriceService {
 
         factoryAbiProvider = new DexFactoryAbiProvider(web3j, credentials, staticGasProvider);
         poolAbiProvider = new PoolAbiProvider(web3j, credentials, staticGasProvider);
-
-        for (int i = 0; i < THREADS_COUNT; i++) {
-            Web3j web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
-            managersForThreads.add(new ClientTransactionManager(web3j, credentials.getAddress()));
-            // for view progress
-            if (i % 10 == 0) {
-                log.info(String.format("%s nodes created", i));
-            }
-        }
-
-        threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
     }
 
     public void stop() throws IOException {
         disposable.dispose();
         pathCache.clear();
         poolHashCodeToPool.clear();
+        managersForThreads.clear();
+        threadPoolExecutor.shutdown();
         priceUpdateListener = null;
     }
 
@@ -210,6 +201,19 @@ public class BlockchainPriceService {
 
             }
         }
+
+        Credentials credentials = Credentials.create(WALLET_PRIVATE_KEY);
+
+        for (int i = 0; i < THREADS_COUNT; i++) {
+            Web3j web3j = Web3j.build(BlockchainUtils.getWeb3jService(NODE_URL, NODE_AUTHORIZATION_LOGIN, NODE_AUTHORIZATION_PASSWORD));
+            managersForThreads.add(new ClientTransactionManager(web3j, credentials.getAddress()));
+            // for view progress
+            if (i % 10 == 0) {
+                log.info(String.format("%s nodes created", i));
+            }
+        }
+
+        threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
 
         JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(web3j, Async.defaultExecutorService());
         Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
