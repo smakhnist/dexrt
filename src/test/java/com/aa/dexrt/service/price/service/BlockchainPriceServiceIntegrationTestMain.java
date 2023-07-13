@@ -5,11 +5,13 @@ import com.aa.dexrt.domain.DexInfo;
 import com.aa.dexrt.domain.DexPair;
 import com.aa.dexrt.junit.OnSpringBootTest;
 import com.aa.dexrt.service.price.service.entities.PriceResponse;
+import com.aa.dexrt.util.ThreadUtil;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.web.WebAppConfiguration;
 
+import java.util.Date;
 
 
 @Disabled
@@ -20,7 +22,7 @@ public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest 
 
         @Override
         public void onUpdate(long blockNumber) {
-            System.out.println(String.format("block: %s", blockNumber));
+            System.out.println(String.format("block: %s - %s", blockNumber, new Date()));
         }
     }
 
@@ -37,6 +39,8 @@ public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest 
         PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("ETHBUSD", DexInfo.PANCAKESWAP), 1);
 
         System.out.println(priceResponse);
+
+        ThreadUtil.safeSleep(100000);
 
     }
 }

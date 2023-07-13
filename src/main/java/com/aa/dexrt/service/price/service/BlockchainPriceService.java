@@ -44,9 +44,11 @@ import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.methods.response.EthBlock;
 import org.web3j.protocol.core.methods.response.EthSyncing;
+import org.web3j.protocol.rx.JsonRpc2_0Rx;
 import org.web3j.tx.ClientTransactionManager;
 import org.web3j.tx.TransactionManager;
 import org.web3j.tx.gas.StaticGasProvider;
+import org.web3j.utils.Async;
 import org.web3j.utils.Numeric;
 
 import javax.annotation.PostConstruct;
@@ -209,9 +211,9 @@ public class BlockchainPriceService {
             }
         }
 
-        Flowable<EthBlock> flowable = web3j.blockFlowable(false);
+        JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(web3j, Async.defaultExecutorService());
+        Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
         disposable = flowable.subscribe(this::onBlock);
-
 
         log.info("Started");
     }
