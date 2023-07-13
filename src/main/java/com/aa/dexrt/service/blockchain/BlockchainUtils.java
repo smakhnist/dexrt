@@ -16,6 +16,7 @@ import org.springframework.util.Base64Utils;
 import org.springframework.util.StringUtils;
 import org.web3j.protocol.Web3jService;
 import org.web3j.protocol.http.HttpService;
+import org.web3j.protocol.ipc.UnixIpcService;
 import org.web3j.protocol.websocket.WebSocketService;
 
 @Slf4j
@@ -98,6 +99,8 @@ public class BlockchainUtils {
             }
 
             service = webSocketService;
+        } else if (nodeUrl.endsWith(".ipc")) {
+            return new UnixIpcService(nodeUrl, false);
         } else {
             throw new IllegalArgumentException(String.format("Invalid node address: %s", nodeUrl));
         }

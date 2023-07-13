@@ -166,7 +166,6 @@ public class BlockchainPriceService {
                             String tokenFrom = path.get(i);
                             String tokenTo = path.get(i + 1);
                             long poolHashCode1 = Pool.buildPoolHashCode(dexInfo.name(), tokenFrom, tokenTo, fee);
-                            long poolHashCode2 = Pool.buildPoolHashCode(dexInfo.name(), tokenTo, tokenFrom, fee);
                             Pool pool = poolHashCodeToPool.get(poolHashCode1);
 
                             if (pool == null || pool.daysAfterLastChecking() >= RELOAD_POOL_AFTER_DAYS) {
