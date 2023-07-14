@@ -169,7 +169,7 @@ public class BlockchainPriceService {
                             if (pool == null || pool.daysAfterLastChecking() >= RELOAD_POOL_AFTER_DAYS) {
                                 try {
                                     String poolTokenId = factoryAbiProvider.get(dexInfo.getFactoryTokenId()).getPool(tokenFrom, tokenTo, BigInteger.valueOf(fee)).send();
-                                    String currencyTokenId = ConfigurationConstants.QUOTE_CURRENCY_TOKENS.containsValue(tokenFrom) ? tokenFrom : tokenTo;
+                                    String currencyTokenId = ConfigurationConstants.PRICE_ROUTE_COINS.stream().anyMatch(tokenFrom::equalsIgnoreCase) ? tokenFrom : tokenTo;
                                     double currencyBalanceInUsd;
                                     boolean exists;
 
