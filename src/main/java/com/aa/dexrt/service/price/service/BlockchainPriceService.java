@@ -291,6 +291,7 @@ public class BlockchainPriceService {
         Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
         int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
         BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
+        
         double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(instrument.getQuoteCurrency()) * amount;
 
         List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, amountUsd, dexPair);
