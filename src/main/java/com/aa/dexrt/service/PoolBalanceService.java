@@ -60,6 +60,7 @@ public class PoolBalanceService {
 
     public void stop() {
         isRunning = false;
+        poolHashToAmountUsd.clear();
     }
 
     @Scheduled(fixedDelay = UPDATE_PRICES_CACHE_MS, initialDelay = UPDATE_PRICES_CACHE_MS)
@@ -72,17 +73,19 @@ public class PoolBalanceService {
     public void updateBalances() {
         List<Pool> pools = poolsRepository.findAll();
         for (Pool pool : pools) {
-            try {
-                BigInteger currencyBalanceWei = tokenInfoService.getCoinAbi(pool.getCurrencyTokenId()).balanceOf(pool.getPoolTokenId()).send();
-                double currencyBalance = BlockchainUtils.fromWei(currencyBalanceWei, tokenInfoService.getTokenInfo(pool.getCurrencyTokenId()).getDecimals());
+            if (pool.isExists()) {
+                try {
+                    BigInteger currencyBalanceWei = tokenInfoService.getCoinAbi(pool.getCurrencyTokenId()).balanceOf(pool.getPoolTokenId()).send();
+                    double currencyBalance = BlockchainUtils.fromWei(currencyBalanceWei, tokenInfoService.getTokenInfo(pool.getCurrencyTokenId()).getDecimals());
 
-                double currencyBalanceInUsd = currencyBalance * quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(pool.getCurrencyTokenId()).getSymbol());
+                    double currencyBalanceInUsd = currencyBalance * quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(pool.getCurrencyTokenId()).getSymbol());
 
-                poolHashToAmountUsd.put(pool.getHash1(), currencyBalanceInUsd);
-                poolHashToAmountUsd.put(pool.getHash2(), currencyBalanceInUsd);
+                    poolHashToAmountUsd.put(pool.getHash1(), currencyBalanceInUsd);
+                    poolHashToAmountUsd.put(pool.getHash2(), currencyBalanceInUsd);
 
-            } catch (Exception e) {
-                throw new RuntimeException("Error during update pool balance", e);
+                } catch (Exception e) {
+                    throw new RuntimeException("Error during update pool balance", e);
+                }
             }
         }
 

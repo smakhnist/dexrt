@@ -143,6 +143,7 @@ public class BlockchainPriceService {
         poolHashCodeToPool.clear();
         managersForThreads.clear();
         threadPoolExecutor.shutdown();
+        poolBalanceService.stop();
         priceUpdateListener = null;
     }
 
@@ -213,7 +214,8 @@ public class BlockchainPriceService {
         JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(web3j, Async.defaultExecutorService());
         Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
         disposable = flowable.subscribe(this::onBlock);
-
+        poolBalanceService.updateBalances();
+        poolBalanceService.start();
         log.info("Started");
     }
 
