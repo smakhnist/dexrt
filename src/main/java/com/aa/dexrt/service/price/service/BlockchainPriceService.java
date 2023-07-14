@@ -10,6 +10,7 @@ import com.aa.dexrt.exception.BlockchainPriceServicePoolNotAvailable;
 import com.aa.dexrt.repository.PoolsRepository;
 import com.aa.dexrt.service.HealthMonitor;
 import com.aa.dexrt.service.InstrumentService;
+import com.aa.dexrt.service.PoolBalanceService;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.blockchain.abi.QuoterV2Abi;
@@ -103,6 +104,7 @@ public class BlockchainPriceService {
     private boolean TIME_FROM_LATEST_BLOCK;
     private final InstrumentService instrumentService;
     private final QuoteCurrencyHelper quoteCurrencyHelper;
+    private final PoolBalanceService poolBalanceService;
     private final TokenInfoService tokenInfoService;
     private DexFactoryAbiProvider factoryAbiProvider;
     private PoolAbiProvider poolAbiProvider;
@@ -166,24 +168,19 @@ public class BlockchainPriceService {
                             long poolHashCode1 = Pool.buildPoolHashCode(dexInfo.name(), tokenFrom, tokenTo, fee);
                             Pool pool = poolHashCodeToPool.get(poolHashCode1);
 
-                            if (pool == null || pool.daysAfterLastChecking() >= RELOAD_POOL_AFTER_DAYS) {
+                            if (pool == null) {
                                 try {
                                     String poolTokenId = factoryAbiProvider.get(dexInfo.getFactoryTokenId()).getPool(tokenFrom, tokenTo, BigInteger.valueOf(fee)).send();
                                     String currencyTokenId = ConfigurationConstants.PRICE_ROUTE_COINS.stream().anyMatch(tokenFrom::equalsIgnoreCase) ? tokenFrom : tokenTo;
-                                    double currencyBalanceInUsd;
                                     boolean exists;
 
                                     if (!poolTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
-                                        BigInteger currencyBalanceWei = tokenInfoService.getCoinAbi(currencyTokenId).balanceOf(poolTokenId).send();
-                                        double currencyBalance = BlockchainUtils.fromWei(currencyBalanceWei, tokenInfoService.getTokenInfo(currencyTokenId).getDecimals());
-                                        currencyBalanceInUsd = currencyBalance * quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(currencyTokenId).getSymbol());
                                         exists = true;
                                     } else {
-                                        currencyBalanceInUsd = 0;
                                         exists = false;
                                     }
 
-                                    pool = new Pool(dexInfo.name(), tokenFrom, tokenTo, poolTokenId, fee, exists, currencyBalanceInUsd);
+                                    pool = new Pool(dexInfo.name(), tokenFrom, tokenTo, poolTokenId, fee, exists, currencyTokenId);
                                     poolHashCodeToPool.put(pool.getHash1(), pool);
                                     poolHashCodeToPool.put(pool.getHash2(), pool);
                                     poolsRepository.save(pool);
@@ -558,7 +555,7 @@ public class BlockchainPriceService {
                 throw new BlockchainPriceServicePoolNotAvailable("Pool in path is not exists");
             }
 
-            if (pool.getCurrencyBalanceInUsd() <= amountUsd) {
+            if (poolBalanceService.getPoolCurrencyAmountInUsd(pool.getHash1()) <= amountUsd) {
                 throw new BlockchainPriceServicePoolNotAvailable("Not enough pool balance");
             }
 

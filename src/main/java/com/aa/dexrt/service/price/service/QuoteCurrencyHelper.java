@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class QuoteCurrencyHelper {
     private static final String BINANCE_PUBLIC_REST_ENDPOINT = "https://api.binance.com/api/v3/ticker/price";
+    private static final int UPDATE_PRICES_CACHE_MS = 60000; // 1 minute
     private final RestCaller restCaller;
 
     private final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
@@ -46,7 +47,7 @@ public class QuoteCurrencyHelper {
     }
 
 
-    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
+    @Scheduled(fixedDelay = UPDATE_PRICES_CACHE_MS, initialDelay = UPDATE_PRICES_CACHE_MS)
     private void updateCache() {
         List<Map<String, Object>> pricesListOfMap = restCaller.callForObject(BINANCE_PUBLIC_REST_ENDPOINT, HttpMethod.GET, new HashMap<>(), List.class);
         List<BinancePriceResponse> prices = OBJECT_MAPPER.convertValue(pricesListOfMap, new TypeReference<>() {
