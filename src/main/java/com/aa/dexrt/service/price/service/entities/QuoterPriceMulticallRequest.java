@@ -14,6 +14,7 @@ import java.util.List;
 public class QuoterPriceMulticallRequest {
     String funcName;
     BigInteger amountWei;
+    double amountUsd;
     double amount;
     List<Integer> fees;
     List<String> path;

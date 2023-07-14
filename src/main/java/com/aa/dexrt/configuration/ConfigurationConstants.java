@@ -22,5 +22,7 @@ public class ConfigurationConstants {
             "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82" // CAKE
     );
 
+    public static final Set<String> STABLES_COINS = Set.of("USDT", "BUSD", "USDC");
+
     public static final Set<String> SUPPORTED_QUOTE_CURRENCIES = QUOTE_CURRENCY_TOKENS.keySet();
 }

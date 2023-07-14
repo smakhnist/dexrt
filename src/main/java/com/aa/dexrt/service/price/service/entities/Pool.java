@@ -19,7 +19,6 @@ public class Pool {
     private String token0;
     private String token1;
     private String poolTokenId;
-    private BigInteger liquidity;
     int fee;
     private boolean exists;
     @EqualsAndHashCode.Exclude
@@ -28,11 +27,13 @@ public class Pool {
     private long hash2;
     @EqualsAndHashCode.Exclude
     private long lastCheckingTime;
+    @EqualsAndHashCode.Exclude
+    private double currencyBalanceInUsd;
 
-    public Pool(String dexName, String token0, String token1, String poolTokenId, int fee, BigInteger liquidity, boolean exists) {
+    public Pool(String dexName, String token0, String token1, String poolTokenId, int fee, boolean exists, double currencyBalanceInUsd) {
         this.dexName = dexName;
         this.fee = fee;
-        this.liquidity = liquidity;
+        this.currencyBalanceInUsd = currencyBalanceInUsd;
         this.poolTokenId = poolTokenId;
         List<String> tokens = BlockchainPriceServiceUtils.sortTokens(Keys.toChecksumAddress(token0), Keys.toChecksumAddress(token1));
         this.token0 = tokens.get(0);

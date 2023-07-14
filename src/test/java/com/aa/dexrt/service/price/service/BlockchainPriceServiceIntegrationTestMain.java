@@ -23,6 +23,8 @@ public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest 
         @Override
         public void onUpdate(long blockNumber) {
             System.out.println(String.format("block: %s - %s", blockNumber, new Date()));
+            PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("axlUSDCETH", DexInfo.PANCAKESWAP), 1);
+            System.out.println(priceResponse);
         }
     }
 
@@ -36,10 +38,6 @@ public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest 
         blockchainPriceService.start();
         PriceFeedListener priceFeedListener = new PriceFeedListener();
         blockchainPriceService.addPriceUpdateListener(priceFeedListener);
-        PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("ETHBUSD", DexInfo.PANCAKESWAP), 1);
-
-        System.out.println(priceResponse);
-
         ThreadUtil.safeSleep(100000);
 
     }
