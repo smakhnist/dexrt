@@ -53,13 +53,13 @@ public class QuoteCurrencyHelper {
         });
 
         for (BinancePriceResponse price : prices) {
-            cache.put(price.symbol, price.getPrice());
+            cache.put(price.symbol.toUpperCase(), price.getPrice());
         }
     }
 
     public Double getQuoteCurrencyPrice(String quoteCurrency) {
         if (!isStableQuoteCurrency(quoteCurrency)) {
-            String quoteCurrencyPair = quoteCurrency.replace("WBNB", "BNB") + "USDT";
+            String quoteCurrencyPair = quoteCurrency.replace("WBNB", "BNB").toUpperCase() + "USDT";
             if (!cache.containsKey(quoteCurrencyPair)){
                 log.error("Unable to retrieve quoteCurrencyPair {}", quoteCurrencyPair);
                 return null;
