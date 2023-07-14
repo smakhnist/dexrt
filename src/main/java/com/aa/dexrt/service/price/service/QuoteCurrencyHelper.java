@@ -59,7 +59,7 @@ public class QuoteCurrencyHelper {
 
     public Double getQuoteCurrencyPrice(String quoteCurrency) {
         if (!isStableQuoteCurrency(quoteCurrency)) {
-            String quoteCurrencyPair = quoteCurrency.replace("WBNB", "BNB").toUpperCase() + "USDT";
+            String quoteCurrencyPair = formatCurrency(quoteCurrency) + "USDT";
             if (!cache.containsKey(quoteCurrencyPair)){
                 log.error("Unable to retrieve quoteCurrencyPair {}", quoteCurrencyPair);
                 return null;
@@ -69,6 +69,12 @@ public class QuoteCurrencyHelper {
         } else {
             return 1.0;
         }
+    }
+
+    private String formatCurrency(String quoteCurrency) {
+        return quoteCurrency.replace("WBNB", "BNB")
+                .replace("BTCB", "BTC")
+                .toUpperCase();
     }
 
     private static boolean isStableQuoteCurrency(String quoteCurrency) {
