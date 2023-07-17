@@ -74,11 +74,8 @@ public class BlockchainPriceService {
     private int MULTICALL_MAX_CALL_PER_REQUEST;
     @Value("${blockchain.price.max.len.route}")
     private int MAX_LEN_ROUTE;
-    @Value("${blockchain.price.reload.pool.data.after.days}")
-    private int RELOAD_POOL_AFTER_DAYS;
     @Value("${blockchain.node.url}")
     private String NODE_URL;
-
     @Value("${blockchain.node.authorization.login}")
     private String NODE_AUTHORIZATION_LOGIN;
 
