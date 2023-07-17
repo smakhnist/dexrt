@@ -12,7 +12,7 @@ import java.util.List;
 @Data
 @Builder
 public class QuoterPriceMulticallRequest {
-    String funcName;
+    boolean funcInput;
     BigInteger amountWei;
     double amountUsd;
     double amount;

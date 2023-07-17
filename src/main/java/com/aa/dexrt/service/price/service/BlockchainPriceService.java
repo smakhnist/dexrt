@@ -13,7 +13,7 @@ import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.PoolBalanceService;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
-import com.aa.dexrt.service.blockchain.abi.QuoterV2Abi;
+import com.aa.dexrt.service.blockchain.abi.PricesAbi;
 import com.aa.dexrt.service.blockchain.abi.providers.DexFactoryAbiProvider;
 import com.aa.dexrt.service.blockchain.abi.providers.PoolAbiProvider;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
@@ -28,16 +28,12 @@ import io.reactivex.Flowable;
 import io.reactivex.disposables.Disposable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.bouncycastle.util.encoders.Hex;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.web3j.abi.FunctionEncoder;
 import org.web3j.abi.FunctionReturnDecoder;
 import org.web3j.abi.TypeReference;
-import org.web3j.abi.datatypes.Address;
 import org.web3j.abi.datatypes.DynamicArray;
-import org.web3j.abi.datatypes.DynamicBytes;
-import org.web3j.abi.datatypes.DynamicStruct;
 import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.generated.Uint256;
 import org.web3j.crypto.Credentials;
@@ -70,7 +66,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 @RequiredArgsConstructor
 @Slf4j
 public class BlockchainPriceService {
-    private final static String MULTICALL_BSC_ADDRESS = "0x0dac71019adf1777ae19e813d11124158b1caab4";
+    private final static String PRICES_CONTRACT = "0x1a389478f8b017bcfd17e47c520533ea7c41601d";
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
@@ -322,7 +318,7 @@ public class BlockchainPriceService {
             BlockchainPriceServiceUtils.combinations(feesLen, feesLen, dexPair.getDex().getAvailableFees(), feesCombinations);
             for (List<Integer> fees : feesCombinations) {
                 QuoterPriceMulticallRequest quoterPriceMulticallRequest = QuoterPriceMulticallRequest.builder()
-                        .funcName(QuoterV2Abi.FUNC_QUOTEEXACTOUTPUT)
+                        .funcInput(false)
                         .dexPair(dexPair)
                         .fees(fees)
                         .amountWei(amountWei)
@@ -351,7 +347,7 @@ public class BlockchainPriceService {
             BlockchainPriceServiceUtils.combinations(feesLen, feesLen, dexPair.getDex().getAvailableFees(), feesCombinations);
             for (List<Integer> fees : feesCombinations) {
                 QuoterPriceMulticallRequest quoterPriceMulticallRequest = QuoterPriceMulticallRequest.builder()
-                        .funcName(QuoterV2Abi.FUNC_QUOTEEXACTINPUT)
+                        .funcInput(true)
                         .dexPair(dexPair)
                         .fees(fees)
                         .amountWei(amountWei)
@@ -484,7 +480,7 @@ public class BlockchainPriceService {
         // Some requests may be dropped because no paths will be found for them.
         List<QuoterPriceMulticallRequest> filteredRequests = new ArrayList<>();
 
-        List<Call> calls = new ArrayList<>();
+        List<PricesAbi.Call> calls = new ArrayList<>();
         for (QuoterPriceMulticallRequest quoterPriceMulticallRequest : requests) {
             String packedPath;
             try {
@@ -493,45 +489,37 @@ public class BlockchainPriceService {
                 // skip request
                 continue;
             }
-            Function function = new Function(
-                    quoterPriceMulticallRequest.getFuncName(),
-                    Arrays.asList(new org.web3j.abi.datatypes.DynamicBytes(Numeric.hexStringToByteArray(packedPath)),
-                            new Uint256(quoterPriceMulticallRequest.getAmountWei())),
-                    Collections.<TypeReference<?>>emptyList());
 
-            Call call = new Call(new Address(quoterPriceMulticallRequest.getDexPair().getDex().getQuoterTokenId()), new DynamicBytes(Hex.decode((FunctionEncoder.encode(function).substring(2).getBytes()))));
+            PricesAbi.Call call = new PricesAbi.Call(quoterPriceMulticallRequest.getDexPair().getDex().getQuoterTokenId(), Numeric.hexStringToByteArray(packedPath), quoterPriceMulticallRequest.getAmountWei(), quoterPriceMulticallRequest.isFuncInput());
             calls.add(call);
             filteredRequests.add(quoterPriceMulticallRequest);
         }
 
         try {
             Function aggregate = new Function(
-                    "aggregate",
-                    Arrays.asList(new org.web3j.abi.datatypes.DynamicArray<>(Call.class, calls)),
+                    PricesAbi.FUNC_AGGREGATE,
+                    List.of(new DynamicArray<>(PricesAbi.Call.class, calls)),
                     Collections.emptyList());
+
             String encodeFunctionDataOfMulticall = FunctionEncoder.encode(aggregate);
+
             long startTime = System.currentTimeMillis();
-            String response = transactionManager.sendCall(MULTICALL_BSC_ADDRESS, encodeFunctionDataOfMulticall, DefaultBlockParameterName.LATEST);
+
+            String response = transactionManager.sendCall(PRICES_CONTRACT, encodeFunctionDataOfMulticall, DefaultBlockParameterName.LATEST);
             nodeCallsInCurrentBlock++;
             long totalTime = System.currentTimeMillis() - startTime;
 
             healthMonitor.getNodeCallTimeMs().add(totalTime);
 
 
-            List resp = FunctionReturnDecoder.decode(response, Arrays.asList(TypeReference.makeTypeReference("bytes[]")));
-            DynamicArray dynamicArray = (DynamicArray) resp.get(0);
-            List<DynamicBytes> responseBytes = dynamicArray.getValue();
-            assert responseBytes.size() == filteredRequests.size();
+            List<DynamicArray> resp = FunctionReturnDecoder.decode(response, Arrays.asList(TypeReference.makeTypeReference("uint256[]")));
+            DynamicArray dynamicArray = resp.get(0);
+            List<Uint256> responseUint = dynamicArray.getValue();
 
             Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
-            for (int i = 0; i < responseBytes.size(); i++) {
+            for (int i = 0; i < responseUint.size(); i++) {
                 try {
-                    List singleResp = FunctionReturnDecoder.decode(Numeric.toHexString(responseBytes.get(i).getValue()), Arrays.asList(TypeReference.makeTypeReference("uint256"),
-                            TypeReference.makeTypeReference("uint160[]"),
-                            TypeReference.makeTypeReference("uint32[]"),
-                            TypeReference.makeTypeReference("uint256")));
-
-                    responses.put(filteredRequests.get(i), ((Uint256) singleResp.get(0)).getValue());
+                    responses.put(filteredRequests.get(i), (responseUint.get(0)).getValue());
                 } catch (Exception e) {
                     // This is ok. If there is not enough liquidity to get  price, then the request will fail with no data
                     responses.put(filteredRequests.get(i), null);
@@ -619,26 +607,6 @@ public class BlockchainPriceService {
             return toSync <= 0;
         } else {
             return true;
-        }
-    }
-
-
-    public static class Call extends DynamicStruct {
-        public String target;
-
-        public byte[] callData;
-
-        public Call(String target, byte[] callData) {
-            super(new org.web3j.abi.datatypes.Address(160, target),
-                    new org.web3j.abi.datatypes.DynamicBytes(callData));
-            this.target = target;
-            this.callData = callData;
-        }
-
-        public Call(Address target, DynamicBytes callData) {
-            super(target, callData);
-            this.target = target.getValue();
-            this.callData = callData.getValue();
         }
     }
 
