@@ -428,7 +428,10 @@ public class BlockchainPriceService {
 
     public DexOfferLevel bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         long start = System.currentTimeMillis();
-        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(currencyTokenId).getSymbol()) * amount;
+
+        String tokenCurrency = ConfigurationConstants.PRICE_ROUTE_COINS.contains(currencyTokenId) ? currencyTokenId : tokenId;
+
+        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(tokenCurrency).getSymbol()) * amount;
         List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(tokenId, currencyTokenId, amount, amountWei, amountUsd, dexPair);
         Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(bidRequests);
 
@@ -440,7 +443,11 @@ public class BlockchainPriceService {
 
     public DexOfferLevel bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         long start = System.currentTimeMillis();
-        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(currencyTokenId).getSymbol()) * amount;
+
+        // for arbitrage prices
+        String tokenCurrency = ConfigurationConstants.PRICE_ROUTE_COINS.contains(currencyTokenId) ? currencyTokenId : tokenId;
+
+        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(tokenCurrency).getSymbol()) * amount;
         List<QuoterPriceMulticallRequest> askRequests = createAskRequests(tokenId, currencyTokenId, amount, amountWei, amountUsd, dexPair);
         Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(askRequests);
 
