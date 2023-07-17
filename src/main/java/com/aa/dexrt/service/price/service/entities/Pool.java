@@ -26,6 +26,8 @@ public class Pool {
     private long hash1;
     @EqualsAndHashCode.Exclude
     private long hash2;
+    @EqualsAndHashCode.Exclude
+    private long lastCheckingTime;
 
     public Pool(String dexName, String token0, String token1, String poolTokenId, int fee, boolean exists, String currencyTokenId) {
         this.dexName = dexName;
@@ -38,9 +40,14 @@ public class Pool {
         this.exists = exists;
         this.hash1 = Objects.hash(dexName, token0.toLowerCase(), token1.toLowerCase(), fee);
         this.hash2 = Objects.hash(dexName, token1.toLowerCase(), token0.toLowerCase(), fee);
+        this.lastCheckingTime = System.currentTimeMillis();
     }
 
     public static long buildPoolHashCode(String dexName, String token0, String token1, int fee) {
         return Objects.hash(dexName, token0.toLowerCase(), token1.toLowerCase(), fee);
+    }
+
+    public int daysAfterLastChecking() {
+        return (int) Math.ceil((System.currentTimeMillis() - lastCheckingTime) / 1000D / 60 / 60 / 24);
     }
 }

@@ -69,6 +69,9 @@ public class BlockchainPriceService {
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
+    @Value("${blockchain.price.reload.pool.data.after.days}")
+    private int RELOAD_POOL_AFTER_DAYS;
+
     @Value("${blockchain.price.max.requests.in.multicall}")
     private int MULTICALL_MAX_CALL_PER_REQUEST;
     @Value("${blockchain.price.max.len.route}")
@@ -158,14 +161,20 @@ public class BlockchainPriceService {
                             long poolHashCode1 = Pool.buildPoolHashCode(dexInfo.name(), tokenFrom, tokenTo, fee);
                             Pool pool = poolHashCodeToPool.get(poolHashCode1);
 
-                            if (pool == null) {
+                            if (pool == null || pool.daysAfterLastChecking() >= RELOAD_POOL_AFTER_DAYS) {
                                 try {
                                     String poolTokenId = factoryAbiProvider.get(dexInfo.getFactoryTokenId()).getPool(tokenFrom, tokenTo, BigInteger.valueOf(fee)).send();
                                     String currencyTokenId = ConfigurationConstants.PRICE_ROUTE_COINS.stream().anyMatch(tokenFrom::equalsIgnoreCase) ? tokenFrom : tokenTo;
                                     boolean exists;
 
                                     if (!poolTokenId.equalsIgnoreCase("0x0000000000000000000000000000000000000000")) {
-                                        exists = true;
+                                        BigInteger liqudity = poolAbiProvider.get(poolTokenId).liquidity().send();
+                                        if (liqudity.longValue() <= 0) {
+                                            exists = false;
+                                            log.info(String.format("Skip pool %s due to zero liquidity", poolTokenId));
+                                        } else {
+                                            exists = true;
+                                        }
                                     } else {
                                         exists = false;
                                     }
