@@ -9,6 +9,7 @@ import com.aa.dexrt.domain.InstrumentUtil;
 import com.aa.dexrt.service.price.service.entities.DexArbResponseOffers;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
@@ -18,12 +19,14 @@ import java.util.Map;
 
 @Service
 @AllArgsConstructor
+@Slf4j
 public class DexArbPriceService {
 
     private final CachedPriceService cachedPriceService;
     private final MultiDexPriceService multiDexPriceService;
 
     public DexArbResponseOffers getOffers(String pair, String tokenId, double amount) {
+        log.info(String.format("start %s", pair));
         List<DexOfferLevel> levels = new ArrayList<>();
         String quote = InstrumentUtil.getQuoteCurrency(pair);
         String base = InstrumentUtil.getBaseCurrency(pair, quote);
@@ -36,7 +39,14 @@ public class DexArbPriceService {
             // we get prices for:
             //   singleDexAsk vs singleDexBid
             //   singleDexAsk vs multiDexBid
-            levels.addAll(getPricesForAsk(singleDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
+
+            // for debug
+            try {
+                levels.addAll(getPricesForAsk(singleDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
+            } catch (Exception e) {
+                log.error(String.format("Exception while getPricesForAsk execution. Pair:%s, amount:%s", pair, amount));
+                throw e;
+            }
         }
 
 //        DexOfferLevel multiDexAsk = multiDexPriceService.getBestAsk(quote, base, quoteTokenId, tokenId, amount);
@@ -47,6 +57,7 @@ public class DexArbPriceService {
 //            levels.addAll(getPricesForAsk(multiDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
 //        }
 
+        log.info(String.format("end %s", pair));
         return new DexArbResponseOffers(levels);
     }
 

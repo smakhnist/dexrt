@@ -409,7 +409,7 @@ public class BlockchainPriceService {
     private PriceResponse decodeMulticallPriceResponse(List<QuoterPriceMulticallRequest> bidRequests, List<QuoterPriceMulticallRequest> askRequests, Map<QuoterPriceMulticallRequest, BigInteger> responses, double amount) {
         DexOfferLevel bestAskPriceResponse = decodeMultiCallAskResponse(askRequests, responses);
 
-        DexOfferLevel bestBidPriceResponse = decodeMultiCallAskResponse(bidRequests, responses);
+        DexOfferLevel bestBidPriceResponse = decodeMultiCallBidResponse(bidRequests, responses);
 
         return PriceResponse.builder()
                 .bidPrice(bestBidPriceResponse)
