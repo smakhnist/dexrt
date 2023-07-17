@@ -65,7 +65,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 @RequiredArgsConstructor
 @Slf4j
 public class BlockchainPriceService {
-    private final static String PRICES_CONTRACT = "0x1a389478f8b017bcfd17e47c520533ea7c41601d";
+    private final static String PRICES_CONTRACT = "0xF32aF98b9EF439fc35c8b9C759c56C6675C893B3";
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
@@ -508,7 +508,7 @@ public class BlockchainPriceService {
 
             Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
             for (int i = 0; i < responseUint.size(); i++) {
-                BigInteger responseBigInt = responseUint.get(0).getValue();
+                BigInteger responseBigInt = responseUint.get(i).getValue();
                 if (responseBigInt.compareTo(BigInteger.ZERO) != 0) {
                     responses.put(filteredRequests.get(i), responseBigInt);
                 } else {

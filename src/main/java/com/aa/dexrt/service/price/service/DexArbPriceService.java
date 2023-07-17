@@ -26,7 +26,6 @@ public class DexArbPriceService {
     private final MultiDexPriceService multiDexPriceService;
 
     public DexArbResponseOffers getOffers(String pair, String tokenId, double amount) {
-        log.info(String.format("start %s", pair));
         List<DexOfferLevel> levels = new ArrayList<>();
         String quote = InstrumentUtil.getQuoteCurrency(pair);
         String base = InstrumentUtil.getBaseCurrency(pair, quote);
@@ -39,14 +38,7 @@ public class DexArbPriceService {
             // we get prices for:
             //   singleDexAsk vs singleDexBid
             //   singleDexAsk vs multiDexBid
-
-            // for debug
-            try {
-                levels.addAll(getPricesForAsk(singleDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
-            } catch (Exception e) {
-                log.error(String.format("Exception while getPricesForAsk execution. Pair:%s, amount:%s", pair, amount));
-                throw e;
-            }
+            levels.addAll(getPricesForAsk(singleDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
         }
 
 //        DexOfferLevel multiDexAsk = multiDexPriceService.getBestAsk(quote, base, quoteTokenId, tokenId, amount);
@@ -57,7 +49,6 @@ public class DexArbPriceService {
 //            levels.addAll(getPricesForAsk(multiDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
 //        }
 
-        log.info(String.format("end %s", pair));
         return new DexArbResponseOffers(levels);
     }
 
@@ -74,7 +65,9 @@ public class DexArbPriceService {
             DexPair invertedDexPair = new DexPair(quote + base, bestBidDex);
             // we request ask for inverted pair. We need exactly amount in base coin
             DexOfferLevel singleDexBid = cachedPriceService.getAskPrice(invertedDexPair, quoteTokenId, tokenId, newAmount);
-            levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
+            if (singleDexBid != null) {
+                levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
+            }
         }
 //
 //        DexOfferLevel multiDexBid = multiDexPriceService.getBestAsk(base, quote, tokenId, quoteTokenId, newAmount);
