@@ -23,7 +23,7 @@ public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest 
         @Override
         public void onUpdate(long blockNumber) {
             System.out.println(String.format("block: %s - %s", blockNumber, new Date()));
-            PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("AXLUSDT", DexInfo.PANCAKESWAP), 0.0001);
+            PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("AXLUSDT", DexInfo.PANCAKESWAP), 100000000000000D);
             System.out.println(priceResponse);
         }
     }

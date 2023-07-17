@@ -10,7 +10,6 @@ import com.aa.dexrt.exception.BlockchainPriceServicePoolNotAvailable;
 import com.aa.dexrt.repository.PoolsRepository;
 import com.aa.dexrt.service.HealthMonitor;
 import com.aa.dexrt.service.InstrumentService;
-import com.aa.dexrt.service.PoolBalanceService;
 import com.aa.dexrt.service.TokenInfoService;
 import com.aa.dexrt.service.blockchain.BlockchainUtils;
 import com.aa.dexrt.service.blockchain.abi.PricesAbi;
@@ -96,8 +95,6 @@ public class BlockchainPriceService {
     @Value("${get.time.from.latest.block:false}")
     private boolean TIME_FROM_LATEST_BLOCK;
     private final InstrumentService instrumentService;
-    private final QuoteCurrencyHelper quoteCurrencyHelper;
-    private final PoolBalanceService poolBalanceService;
     private final TokenInfoService tokenInfoService;
     private DexFactoryAbiProvider factoryAbiProvider;
     private PoolAbiProvider poolAbiProvider;
@@ -136,7 +133,6 @@ public class BlockchainPriceService {
         poolHashCodeToPool.clear();
         managersForThreads.clear();
         threadPoolExecutor.shutdown();
-        poolBalanceService.stop();
         priceUpdateListener = null;
     }
 
@@ -207,8 +203,6 @@ public class BlockchainPriceService {
         JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(web3j, Async.defaultExecutorService());
         Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
         disposable = flowable.subscribe(this::onBlock);
-        poolBalanceService.updateBalances();
-        poolBalanceService.start();
         log.info("Started");
     }
 
@@ -244,9 +238,9 @@ public class BlockchainPriceService {
 
                 for (Double amount : entry.getValue()) {
                     BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
-                    double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(instrument.getQuoteCurrency()) * amount;
-                    List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, amountUsd, dexPair);
-                    List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, amountUsd, dexPair);
+
+                    List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+                    List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
 
                     requestsMap.get(dexPair).put(amount, new Tuple<>(bidRequests, askRequests));
 
@@ -284,10 +278,9 @@ public class BlockchainPriceService {
         int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
         BigInteger amountWei = BlockchainUtils.toWei(amount, decimalsFrom);
 
-        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(instrument.getQuoteCurrency()) * amount;
 
-        List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, amountUsd, dexPair);
-        List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, amountUsd, dexPair);
+        List<QuoterPriceMulticallRequest> askRequests = createAskRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
+        List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(instrument.getPrimaryDexTokenId(), instrument.getQuoteCurrencyTokenId(), amount, amountWei, dexPair);
 
         List<QuoterPriceMulticallRequest> allRequests = new ArrayList<>();
 
@@ -303,7 +296,7 @@ public class BlockchainPriceService {
         this.priceUpdateListener = priceUpdateListener;
     }
 
-    private List<QuoterPriceMulticallRequest> createBidRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, double amountUsd, DexPair dexPair) {
+    private List<QuoterPriceMulticallRequest> createBidRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
         List<List<String>> bidPaths = buildPaths(currencyTokenId, tokenId);
 
@@ -320,7 +313,6 @@ public class BlockchainPriceService {
                         .fees(fees)
                         .amountWei(amountWei)
                         .amount(amount)
-                        .amountUsd(amountUsd)
                         .path(path)
                         .decimalsTo(decimalsTo)
                         .tokenId(tokenId)
@@ -332,7 +324,7 @@ public class BlockchainPriceService {
         return requests;
     }
 
-    private List<QuoterPriceMulticallRequest> createAskRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, double amountUsd, DexPair dexPair) {
+    private List<QuoterPriceMulticallRequest> createAskRequests(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         int decimalsTo = tokenInfoService.getTokenInfo(tokenId).getDecimals();
         List<List<String>> bidPaths = buildPaths(currencyTokenId, tokenId);
 
@@ -348,7 +340,6 @@ public class BlockchainPriceService {
                         .dexPair(dexPair)
                         .fees(fees)
                         .amountWei(amountWei)
-                        .amountUsd(amountUsd)
                         .amount(amount)
                         .path(path)
                         .decimalsTo(decimalsTo)
@@ -422,10 +413,7 @@ public class BlockchainPriceService {
     public DexOfferLevel bestBidPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         long start = System.currentTimeMillis();
 
-        String tokenCurrency = ConfigurationConstants.PRICE_ROUTE_COINS.contains(currencyTokenId) ? currencyTokenId : tokenId;
-
-        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(tokenCurrency).getSymbol()) * amount;
-        List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(tokenId, currencyTokenId, amount, amountWei, amountUsd, dexPair);
+        List<QuoterPriceMulticallRequest> bidRequests = createBidRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
         Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(bidRequests);
 
         long end = System.currentTimeMillis();
@@ -437,11 +425,7 @@ public class BlockchainPriceService {
     public DexOfferLevel bestAskPrice(String tokenId, String currencyTokenId, double amount, BigInteger amountWei, DexPair dexPair) {
         long start = System.currentTimeMillis();
 
-        // for arbitrage prices
-        String tokenCurrency = ConfigurationConstants.PRICE_ROUTE_COINS.contains(currencyTokenId) ? currencyTokenId : tokenId;
-
-        double amountUsd = quoteCurrencyHelper.getQuoteCurrencyPrice(tokenInfoService.getTokenInfo(tokenCurrency).getSymbol()) * amount;
-        List<QuoterPriceMulticallRequest> askRequests = createAskRequests(tokenId, currencyTokenId, amount, amountWei, amountUsd, dexPair);
+        List<QuoterPriceMulticallRequest> askRequests = createAskRequests(tokenId, currencyTokenId, amount, amountWei, dexPair);
         Map<QuoterPriceMulticallRequest, BigInteger> responses = sendPricesMulticall(askRequests);
 
         long end = System.currentTimeMillis();
@@ -481,7 +465,7 @@ public class BlockchainPriceService {
         for (QuoterPriceMulticallRequest quoterPriceMulticallRequest : requests) {
             String packedPath;
             try {
-                packedPath = getPackedPath(quoterPriceMulticallRequest.getFees(), quoterPriceMulticallRequest.getPath(), quoterPriceMulticallRequest.getDexPair().getDex(), quoterPriceMulticallRequest.getAmountUsd());
+                packedPath = getPackedPath(quoterPriceMulticallRequest.getFees(), quoterPriceMulticallRequest.getPath(), quoterPriceMulticallRequest.getDexPair().getDex());
             } catch (BlockchainPriceServicePoolNotAvailable e) {
                 // skip request
                 continue;
@@ -515,10 +499,10 @@ public class BlockchainPriceService {
 
             Map<QuoterPriceMulticallRequest, BigInteger> responses = new HashMap<>();
             for (int i = 0; i < responseUint.size(); i++) {
-                try {
-                    responses.put(filteredRequests.get(i), (responseUint.get(0)).getValue());
-                } catch (Exception e) {
-                    // This is ok. If there is not enough liquidity to get  price, then the request will fail with no data
+                BigInteger responseBigInt = responseUint.get(0).getValue();
+                if (responseBigInt.compareTo(BigInteger.ZERO) != 0) {
+                    responses.put(filteredRequests.get(i), responseBigInt);
+                } else {
                     responses.put(filteredRequests.get(i), null);
                 }
             }
@@ -531,7 +515,7 @@ public class BlockchainPriceService {
         }
     }
 
-    private String getPackedPath(List<Integer> fees, List<String> path, DexInfo dexInfo, double amountUsd) throws BlockchainPriceServicePoolNotAvailable {
+    private String getPackedPath(List<Integer> fees, List<String> path, DexInfo dexInfo) throws BlockchainPriceServicePoolNotAvailable {
         StringBuilder packed = new StringBuilder();
         if (fees.size() + 1 != path.size()) {
             throw new IllegalArgumentException(String.format("Size of fees must be less than one than the size of path. Fees size:%s Path size:%s", fees.size(), path.size()));
@@ -547,10 +531,6 @@ public class BlockchainPriceService {
             Pool pool = poolHashCodeToPool.get(Pool.buildPoolHashCode(dexInfo.name(), from, to, fee));
             if (pool == null || !pool.isExists()) {
                 throw new BlockchainPriceServicePoolNotAvailable("Pool in path is not exists");
-            }
-
-            if (poolBalanceService.getPoolCurrencyAmountInUsd(pool.getHash1()) <= amountUsd) {
-                throw new BlockchainPriceServicePoolNotAvailable("Not enough pool balance");
             }
 
             packed.append(Numeric.toHexStringNoPrefixZeroPadded( BigInteger.valueOf(fee), 6));
