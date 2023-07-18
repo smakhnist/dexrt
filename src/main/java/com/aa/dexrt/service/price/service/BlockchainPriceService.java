@@ -29,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.web3j.abi.FunctionEncoder;
 import org.web3j.abi.FunctionReturnDecoder;
 import org.web3j.abi.TypeReference;
@@ -80,18 +81,21 @@ public class BlockchainPriceService {
     private String NODE_URL;
     @Value("${blockchain.node.authorization.login}")
     private String NODE_AUTHORIZATION_LOGIN;
-
     @Value("${blockchain.node.authorization.password}")
     private String NODE_AUTHORIZATION_PASSWORD;
+    @Value("${blockchain.subscribe.node.url:}")
+    private String SUBSCRIBE_NODE_URL;
+    @Value("${blockchain.subscribe.node.authorization.login:}")
+    private String SUBSCRIBE_NODE_AUTHORIZATION_LOGIN;
+    @Value("${blockchain.subscribe.node.authorization.password:}")
+    private String SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD;
     @Value("${blockchain.node.wallet.private.key}")
     private String WALLET_PRIVATE_KEY;
 
     @Value("${blockchain.price.check_is_alive}")
     private boolean CHECK_IS_ALIVE;
-
     @Value("${blockchain.price.poll.interval}")
     private long POLL_INTERVAL;
-
     @Value("${blockchain.price.threads.count}")
     private int THREADS_COUNT;
 
@@ -209,7 +213,16 @@ public class BlockchainPriceService {
 
         threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
 
-        JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(web3j, Async.defaultExecutorService());
+        if (!StringUtils.hasLength(SUBSCRIBE_NODE_URL)) {
+            log.info("Subscribe node not specified. Using common node creditnails");
+            SUBSCRIBE_NODE_URL = NODE_URL;
+            SUBSCRIBE_NODE_AUTHORIZATION_LOGIN = NODE_AUTHORIZATION_LOGIN;
+            SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD = NODE_AUTHORIZATION_PASSWORD;
+        }
+        
+
+        Web3j subscribeWeb3j = Web3j.build(BlockchainUtils.getWeb3jService(SUBSCRIBE_NODE_URL, SUBSCRIBE_NODE_AUTHORIZATION_LOGIN, SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD));
+        JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(subscribeWeb3j, Async.defaultExecutorService());
         Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
         disposable = flowable.subscribe(this::onBlock);
         log.info("Started");
