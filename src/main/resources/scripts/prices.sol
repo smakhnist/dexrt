@@ -29,12 +29,16 @@ contract Prices {
         bool input;
     }
 
+    function gas() public view returns (uint256){
+        return gasleft();
+    }
+
     function aggregate(Call[] memory calls) public returns (uint256[] memory returnData) {
         returnData = new uint256[](calls.length);
         for (uint256 i = 0; i < calls.length; i++) {
             uint256 retAmount;
             if (calls[i].input) {
-                try QUOTER(calls[i].quoter).quoteExactInput(calls[i].path, calls[i].amount) returns (uint256 amount,
+                try QUOTER(calls[i].quoter).quoteExactInput{gas: 500000}(calls[i].path, calls[i].amount) returns (uint256 amount,
                     uint160[] memory,
                     uint32[] memory,
                     uint256) {
@@ -43,7 +47,7 @@ contract Prices {
                     retAmount = 0;
                 }
             }else {
-                try QUOTER(calls[i].quoter).quoteExactOutput(calls[i].path, calls[i].amount) returns (uint256 amount,
+                try QUOTER(calls[i].quoter).quoteExactOutput{gas: 500000}(calls[i].path, calls[i].amount) returns (uint256 amount,
                     uint160[] memory,
                     uint32[] memory,
                     uint256) {
