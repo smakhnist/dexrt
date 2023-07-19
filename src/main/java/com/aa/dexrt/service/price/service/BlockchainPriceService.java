@@ -28,6 +28,7 @@ import io.reactivex.disposables.Disposable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.web3j.abi.FunctionEncoder;
@@ -67,6 +68,8 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Slf4j
 public class BlockchainPriceService {
     private final static String PRICES_CONTRACT = "0xF32aF98b9EF439fc35c8b9C759c56C6675C893B3";
+    private final static int CHECK_BLOCK_UPDATES = 1000;
+    private final static int RESUBSCRIBE_WHEN_BLOCK_OLDER_THAN_SECONDS = 7;
     private final HealthMonitor healthMonitor;
     private Web3j web3j;
 
@@ -112,6 +115,7 @@ public class BlockchainPriceService {
     private final PoolsRepository poolsRepository;
     private IPriceUpdateListener priceUpdateListener = null;
     private long lastBlockNumber = 0;
+    private long lastBlockReciviedTime = 0;
 
     private List<TransactionManager> managersForThreads = new ArrayList<>();
 
@@ -213,18 +217,8 @@ public class BlockchainPriceService {
 
         threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
 
-        if (!StringUtils.hasLength(SUBSCRIBE_NODE_URL)) {
-            log.info("Subscribe node not specified. Using common node creditnails");
-            SUBSCRIBE_NODE_URL = NODE_URL;
-            SUBSCRIBE_NODE_AUTHORIZATION_LOGIN = NODE_AUTHORIZATION_LOGIN;
-            SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD = NODE_AUTHORIZATION_PASSWORD;
-        }
-        
+        subscrubeToBlocks();
 
-        Web3j subscribeWeb3j = Web3j.build(BlockchainUtils.getWeb3jService(SUBSCRIBE_NODE_URL, SUBSCRIBE_NODE_AUTHORIZATION_LOGIN, SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD));
-        JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(subscribeWeb3j, Async.defaultExecutorService());
-        Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
-        disposable = flowable.subscribe(this::onBlock);
         log.info("Started");
     }
 
@@ -232,15 +226,21 @@ public class BlockchainPriceService {
     private void onBlock(EthBlock ethBlock) {
         long newBlock = ethBlock.getBlock().getNumber().longValue();
         if (newBlock > lastBlockNumber) {
+            long blockTime = ethBlock.getBlock().getTimestamp().longValue() * 1000;
             healthMonitor.getDexTotalCallsPerBlock().add(nodeCallsInCurrentBlock);
-            healthMonitor.getLastDexPriceServiceUpdateTime().set(NtpDateProvider.getAsLong());
+            healthMonitor.getLastDexPriceServiceUpdateTime().set(blockTime);
             nodeCallsInCurrentBlock = 0;
             lastBlockNumber = newBlock;
+            lastBlockReciviedTime = blockTime;
             if (priceUpdateListener != null) {
-                priceUpdateListener.onUpdate(lastBlockNumber);
+                priceUpdateListener.onUpdate(lastBlockNumber, blockTime);
             }
 
         }
+    }
+
+    private void onBlockError(Throwable throwable) {
+        log.error("Block subscribe error", throwable);
     }
 
     public Map<DexPair, Map<Double, PriceResponse>> getPrices(Map<String, Set<Double>> pairsToAmount) {
@@ -584,6 +584,33 @@ public class BlockchainPriceService {
         } else {
             return cacheValue;
         }
+    }
+    @Scheduled(fixedDelay = CHECK_BLOCK_UPDATES, initialDelay = CHECK_BLOCK_UPDATES)
+    private void checkBlocksUpdates() {
+        long currentTime = NtpDateProvider.getAsLong();
+        long blockDiffSeconds = (currentTime - lastBlockReciviedTime) / 1000;
+        if (blockDiffSeconds >= RESUBSCRIBE_WHEN_BLOCK_OLDER_THAN_SECONDS) {
+            log.warn(String.format("Block diff seconds is %s. Resubscribe to blocks. Disposed:%s", blockDiffSeconds, disposable.isDisposed()));
+            disposable.dispose();
+            subscrubeToBlocks();
+        }
+    }
+
+    private void subscrubeToBlocks() {
+        if (!StringUtils.hasLength(SUBSCRIBE_NODE_URL)) {
+            log.info("Subscribe node not specified. Using common node creditnails");
+            SUBSCRIBE_NODE_URL = NODE_URL;
+            SUBSCRIBE_NODE_AUTHORIZATION_LOGIN = NODE_AUTHORIZATION_LOGIN;
+            SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD = NODE_AUTHORIZATION_PASSWORD;
+        }
+
+
+        Web3j subscribeWeb3j = Web3j.build(BlockchainUtils.getWeb3jService(SUBSCRIBE_NODE_URL, SUBSCRIBE_NODE_AUTHORIZATION_LOGIN, SUBSCRIBE_NODE_AUTHORIZATION_PASSWORD));
+        JsonRpc2_0Rx web3rx = new JsonRpc2_0Rx(subscribeWeb3j, Async.defaultExecutorService());
+        Flowable<EthBlock> flowable = web3rx.blockFlowable(false, POLL_INTERVAL);
+
+        disposable = flowable.subscribe(this::onBlock, this::onBlockError);
+
     }
 
 

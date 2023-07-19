@@ -6,5 +6,5 @@ import com.aa.dexrt.domain.DexPair;
 import java.util.List;
 
 public interface IPriceUpdateListener {
-    void onUpdate(long blockNumber);
+    void onUpdate(long blockNumber, long updateTime);
 }

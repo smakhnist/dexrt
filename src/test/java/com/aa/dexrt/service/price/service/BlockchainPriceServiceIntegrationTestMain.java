@@ -21,9 +21,9 @@ public class BlockchainPriceServiceIntegrationTestMain extends OnSpringBootTest 
     class PriceFeedListener implements IPriceUpdateListener {
 
         @Override
-        public void onUpdate(long blockNumber) {
-            System.out.println(String.format("block: %s - %s", blockNumber, new Date()));
-            PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("ATOMBUSD", DexInfo.PANCAKESWAP), 12);
+        public void onUpdate(long blockNumber, long blockTime) {
+            System.out.println(String.format("block: %s - %s", blockNumber, new Date(blockTime)));
+            PriceResponse priceResponse = blockchainPriceService.getPrice(new DexPair("CAKEBUSD", DexInfo.PANCAKESWAP), 12);
             System.out.println(priceResponse);
         }
     }

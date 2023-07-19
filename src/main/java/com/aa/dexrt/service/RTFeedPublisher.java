@@ -54,7 +54,7 @@ public class RTFeedPublisher {
             blockchainPriceService.addPriceUpdateListener(new IPriceUpdateListener() {
 
                 @Override
-                public void onUpdate(long blockNumber) {
+                public void onUpdate(long blockNumber, long updateTime) {
                     Map<DexPair, Map<Double, PriceResponse>> prices = blockchainPriceService.getPrices(pairToAmounts);
                     cachedPriceService.addPricesToCache(prices);
 
@@ -85,7 +85,7 @@ public class RTFeedPublisher {
                                 DexOfferRT dexOfferRT = DexOfferRT.builder()
                                         .askLevels(askDexOfferLevelList)
                                         .bidLevels(bidDexOfferLevelList)
-                                        .time(NtpDateProvider.getAsLong())
+                                        .time(updateTime)
                                         .latestChangeBlockNumber(blockNumber)
                                         .pair(pair).build();
 
