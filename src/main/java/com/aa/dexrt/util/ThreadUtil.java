@@ -20,7 +20,7 @@ public class ThreadUtil {
     // copy paste of Executors.newFixedThreadPool in order to have an access to queue (size)
     public static ThreadPoolExecutor newFixedThreadPoolExposed(int nThreads) {
         return new ThreadPoolExecutor(nThreads, nThreads,
-                0L, TimeUnit.MILLISECONDS,
+                Long.MAX_VALUE, TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<Runnable>());
     }
 
