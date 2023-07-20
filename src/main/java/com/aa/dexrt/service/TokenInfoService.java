@@ -61,7 +61,7 @@ public class TokenInfoService {
         return tokenInfoMap.get(tokenId);
     }
 
-    private CoinAbi getCoinAbi(String tokenId) {
+    public CoinAbi getCoinAbi(String tokenId) {
         return CoinAbi.load(tokenId, web3j, credentials, staticGasProvider);
     }
 }

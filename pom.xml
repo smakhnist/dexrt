@@ -16,8 +16,8 @@
 
         <aa-loggly.version>0.0.1</aa-loggly.version>
         <aa-ntp.version>0.0.1</aa-ntp.version>
-        <web3j.version>4.9.1</web3j.version>
-        <okhttp3.version>4.9.1</okhttp3.version>
+        <web3j.version>4.9.8</web3j.version>
+        <okhttp3.version>4.11.0</okhttp3.version>
 
         <guava.version>31.0.1-jre</guava.version>
         <commons-net.version>3.8.0</commons-net.version>
@@ -131,9 +131,9 @@
     </build>
 
     <repositories>
-        <repository> <!-- aa libraries dependencies -->
-            <id>aa-artifactory</id>
-            <url>https://appliedalpha.jfrog.io/artifactory/default-maven-virtual</url>
+        <repository> <!-- aa-loggly dependency -->
+            <id>reposilite-repository-releases</id>
+            <url>https://maven.appliedalpha.com/releases</url>
         </repository>
     </repositories>
 

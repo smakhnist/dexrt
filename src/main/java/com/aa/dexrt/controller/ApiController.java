@@ -1,6 +1,5 @@
 package com.aa.dexrt.controller;
 
-import com.aa.dexrt.domain.DexCommissions;
 import com.aa.dexrt.domain.Instrument;
 import com.aa.dexrt.service.InstrumentService;
 import com.aa.dexrt.service.RTFeedPublisher;
@@ -21,16 +20,9 @@ import java.util.Map;
 public class ApiController {
 
     private final InstrumentService instrumentService;
-    private final BlockchainPriceService blockchainPriceService;
-    private final RTFeedPublisher rtFeedPublisher;
 
     @GetMapping("/instruments")
     public List<Instrument> getInstruments() {
         return instrumentService.getInstruments();
-    }
-
-    @GetMapping("/dex_commissions_map")
-    public Map<String, DexCommissions> getCommissionsMap() {
-        return blockchainPriceService.getCommissionsMap();
     }
 }

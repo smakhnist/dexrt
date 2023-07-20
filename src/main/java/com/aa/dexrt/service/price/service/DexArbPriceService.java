@@ -9,6 +9,7 @@ import com.aa.dexrt.domain.InstrumentUtil;
 import com.aa.dexrt.service.price.service.entities.DexArbResponseOffers;
 import com.aa.dexrt.service.price.service.entities.DexPathItem;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
@@ -18,6 +19,7 @@ import java.util.Map;
 
 @Service
 @AllArgsConstructor
+@Slf4j
 public class DexArbPriceService {
 
     private final CachedPriceService cachedPriceService;
@@ -39,13 +41,13 @@ public class DexArbPriceService {
             levels.addAll(getPricesForAsk(singleDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
         }
 
-        DexOfferLevel multiDexAsk = multiDexPriceService.getBestAsk(quote, base, quoteTokenId, tokenId, amount);
-        if (multiDexAsk != null) {
-            // we get prices for:
-            // multiDexAsk vs singleDexBid
-            // multiDexAsk vs multiDexBid
-            levels.addAll(getPricesForAsk(multiDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
-        }
+//        DexOfferLevel multiDexAsk = multiDexPriceService.getBestAsk(quote, base, quoteTokenId, tokenId, amount);
+//        if (multiDexAsk != null) {
+//            // we get prices for:
+//            // multiDexAsk vs singleDexBid
+//            // multiDexAsk vs multiDexBid
+//            levels.addAll(getPricesForAsk(multiDexAsk, pair, quote, base, tokenId, quoteTokenId, amount));
+//        }
 
         return new DexArbResponseOffers(levels);
     }
@@ -63,14 +65,16 @@ public class DexArbPriceService {
             DexPair invertedDexPair = new DexPair(quote + base, bestBidDex);
             // we request ask for inverted pair. We need exactly amount in base coin
             DexOfferLevel singleDexBid = cachedPriceService.getAskPrice(invertedDexPair, quoteTokenId, tokenId, newAmount);
-            levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
+            if (singleDexBid != null) {
+                levels.add(getPriceForBidAsk(ask, singleDexBid, amount, newAmount));
+            }
         }
-
-        DexOfferLevel multiDexBid = multiDexPriceService.getBestAsk(base, quote, tokenId, quoteTokenId, newAmount);
-
-        if (multiDexBid != null) {
-            levels.add(getPriceForBidAsk(ask, multiDexBid, amount, newAmount));
-        }
+//
+//        DexOfferLevel multiDexBid = multiDexPriceService.getBestAsk(base, quote, tokenId, quoteTokenId, newAmount);
+//
+//        if (multiDexBid != null) {
+//            levels.add(getPriceForBidAsk(ask, multiDexBid, amount, newAmount));
+//        }
 
         return levels;
     }

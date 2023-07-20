@@ -15,10 +15,13 @@ public class DtoMapper {
     public HealthMonitorDto toDto(HealthMonitor healthMonitor, RTFeedPublisherStats rtFeedPublisherStats) {
         HealthMonitorDto healthMonitorDto = new HealthMonitorDto();
 
-        healthMonitorDto.setDexQuotesPrimaryCallTotalTime(toDto(healthMonitor.getDexQuotesPrimaryCallTotalTime()));
-        healthMonitorDto.setDexQuotesCallTotalTime(toDto(healthMonitor.getDexQuotesCallTotalTime()));
+        healthMonitorDto.setDexCallsFromMulticall(toDto(healthMonitor.getDexCallsFromMulticall()));
+        healthMonitorDto.setDexTotalCallsPerBlock(toDto(healthMonitor.getDexTotalCallsPerBlock()));
 
         healthMonitorDto.setDeliveryPoolQueueSize(toDto(healthMonitor.getDeliveryPoolQueueSize()));
+        healthMonitorDto.setNodeCallTimeMs(toDto(healthMonitor.getNodeCallTimeMs()));
+        healthMonitorDto.setGetPricesCallTimeMs(toDto(healthMonitor.getGetPricesCallTimeMs()));
+        healthMonitorDto.setGetBidAskPriceCallTimeMs(toDto(healthMonitor.getGetBidAskPriceCallTimeMs()));
 
         healthMonitorDto.setLastDexPriceServiceUpdateTime(new Date(healthMonitor.getLastDexPriceServiceUpdateTime().get()));
 
