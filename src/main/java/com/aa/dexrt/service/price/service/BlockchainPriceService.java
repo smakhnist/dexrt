@@ -215,7 +215,7 @@ public class BlockchainPriceService {
             }
         }
 
-        threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT);
+        threadPoolExecutor = ThreadUtil.newFixedThreadPoolExposed(THREADS_COUNT, Long.MAX_VALUE);
 
         subscrubeToBlocks();
 
@@ -465,7 +465,10 @@ public class BlockchainPriceService {
 
         for (List<QuoterPriceMulticallRequest> batchRequests : requestsList) {
             threadPoolExecutor.execute(() -> {
-                responses.putAll(sendPricesMulticallBatch(batchRequests, managersForThreads.get(ThreadUtil.getThreadNumber() - 1)));
+                Map<QuoterPriceMulticallRequest, BigInteger> result = sendPricesMulticallBatch(batchRequests, managersForThreads.get(ThreadUtil.getThreadNumber() - 1));
+                synchronized (responses) {
+                    responses.putAll(result);
+                }
                 countDownLatch.countDown();
             });
         }

@@ -19,10 +19,14 @@ public class ThreadUtil {
 
     // copy paste of Executors.newFixedThreadPool in order to have an access to queue (size)
     public static ThreadPoolExecutor newFixedThreadPoolExposed(int nThreads) {
+        return newFixedThreadPoolExposed(nThreads, 0L);
+    }
+    public static ThreadPoolExecutor newFixedThreadPoolExposed(int nThreads, long keepAliveTime) {
         return new ThreadPoolExecutor(nThreads, nThreads,
-                Long.MAX_VALUE, TimeUnit.MILLISECONDS,
+                keepAliveTime, TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<Runnable>());
     }
+
 
     // returns thread number in the pool (first thread in the pool starts with 1)
     public static Integer getThreadNumber() {
