@@ -251,16 +251,16 @@ public class BlockchainPriceService {
         List<QuoterPriceMulticallRequest> allRequests = new ArrayList<>();
 
         for(Map.Entry<String, Set<Double>> entry : pairsToAmount.entrySet()) {
+            String pair = entry.getKey();
+            Instrument instrument = instrumentService.getInstrumentByPair(pair);
+            if (instrument == null) {
+                log.error("Pair instrument {} is null", pair);
+                continue;
+            }
             for (DexInfo dexInfo : DexInfo.values()) {
                 DexPair dexPair = new DexPair(entry.getKey(), dexInfo);
                 requestsMap.put(dexPair, new HashMap<>());
 
-                Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
-                try {
-                    int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
-                } catch (Exception e) {
-                    log.error(String.format("Exception. Instrument:%s, tokenId:%s", instrument.getPair(), instrument.getQuoteCurrencyTokenId()), e);
-                }
                 int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
 
                 for (Double amount : entry.getValue()) {
