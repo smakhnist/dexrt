@@ -256,6 +256,11 @@ public class BlockchainPriceService {
                 requestsMap.put(dexPair, new HashMap<>());
 
                 Instrument instrument = instrumentService.getInstrumentByPair(dexPair.getPair());
+                try {
+                    int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
+                } catch (Exception e) {
+                    log.error(String.format("Exception. Instrument:%s, tokenId:%s", instrument.getPair(), instrument.getQuoteCurrencyTokenId()), e);
+                }
                 int decimalsFrom = tokenInfoService.getTokenInfo(instrument.getQuoteCurrencyTokenId()).getDecimals();
 
                 for (Double amount : entry.getValue()) {
